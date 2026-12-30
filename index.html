@@ -2,7 +2,7 @@
 <html lang="en" data-preset="white" data-stage="dust" data-variant="ascii" data-anim="silky">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="LRC Flow is a pure OLED A2 Enhanced LRC lyrics player featuring word- and syllable-level karaoke synchronization and a dual Voice Dust & Flow stage." />
   <meta name="theme-color" content="#000000" />
   <title>LRC Flow — Voice Dust &amp; OLED A2 Lyrics Player</title>
@@ -963,6 +963,8 @@
       display: none;
       align-items: center;
       justify-content: center;
+      padding: 24px;
+      text-align: center;
       font-size: 18px;
       font-weight: 700;
       pointer-events: none;
@@ -986,6 +988,9 @@
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.24s var(--spring);
       white-space: nowrap;
+      max-width: calc(100vw - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     #toast.show {
       opacity: 1;
@@ -994,8 +999,8 @@
 
     #btnExitZen {
       position: fixed;
-      top: 16px;
-      right: 16px;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
       z-index: 75;
       display: none;
       padding: 7px 14px;
@@ -1007,6 +1012,114 @@
       font-weight: 600;
     }
     body.zen-mode #btnExitZen { display: inline-flex; }
+
+    #flowTrackMeta {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       7. RESPONSIVE BREAKPOINTS (MOBILE, TABLET & SHORT LANDSCAPE VIEWPORTS)
+       ========================================================================= */
+    @media (max-width: 560px) {
+      #topBar {
+        padding: max(12px, env(safe-area-inset-top)) 14px 10px;
+        gap: 8px;
+      }
+      .brand-title { font-size: 16px; }
+      .top-actions { gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+      .top-actions .pill-btn { height: 30px; padding: 0 8px; font-size: 11px; border-radius: 9px; }
+
+      #dustStage {
+        padding: 6px 14px max(16px, env(safe-area-inset-bottom));
+        gap: 14px;
+      }
+      #dustSubHeader { gap: 8px; }
+      .dust-meta-left { width: 100%; justify-content: space-between; }
+      .track-badge { max-width: none; flex: 1; min-width: 0; }
+      .variant-group { width: 100%; justify-content: space-between; gap: 4px; }
+      .variant-btn { flex: 1; justify-content: center; padding: 7px 10px; font-size: 12.5px; }
+
+      .dust-card { height: clamp(248px, 42dvh, 308px); border-radius: 22px; }
+      .dust-text-stage { padding: 22px 76px 10px 20px; }
+      .dust-hud-time { top: 23px; right: 18px; font-size: 12px; }
+      #btnCardPlay { right: 18px; bottom: 18px; width: 46px; height: 46px; }
+
+      #dustSwatches {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 4px;
+        padding: 2px 0;
+      }
+      .swatch-item { padding: 2px 0; gap: 6px; }
+      .swatch-ring { width: 32px; height: 32px; padding: 3px; }
+      .swatch-label {
+        font-size: 9.5px;
+        letter-spacing: -0.02em;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.15;
+      }
+
+      .transport-strip, .flow-dock {
+        padding: 10px 12px;
+        gap: 8px;
+        border-radius: 16px;
+      }
+      .transport-strip::after, .flow-dock::after {
+        content: '';
+        flex-basis: 100%;
+        height: 0;
+        order: 3;
+      }
+      #dustTimeCurr, #flowTimeCurr { order: 1; min-width: 30px; }
+      #dustScrub, #flowScrub { order: 2; flex: 1 1 0%; min-width: 0; }
+      #dustTimeTotal, #flowTimeTotal { order: 3; min-width: 30px; }
+      #btnDustPrev, #btnFlowPrev { order: 4; }
+      #btnDustNext { order: 5; }
+      #btnDustSpeed { order: 6; margin-left: auto; }
+      .transport-strip > div[title="Sync Offset"] { order: 7; }
+      #btnFlowPlay { order: 5; }
+      #btnFlowNext { order: 6; }
+      #volSlider { order: 7; margin-left: auto; width: 92px; }
+
+      #flowStageWrap {
+        padding: 0 14px max(14px, env(safe-area-inset-bottom));
+        gap: 8px;
+      }
+      body.zen-mode #flowStageWrap {
+        padding: max(14px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+      }
+      .flow-subbar { gap: 6px; }
+      #flowTrackMeta { font-size: 11.5px; max-width: 100%; }
+      #flowScroll { padding: 18vh 6px 26vh; }
+      .flow-line {
+        font-size: clamp(20px, calc(var(--flow-size) * 0.78), 32px);
+        padding: 8px 10px;
+      }
+      #flowSyncedPanel::before { height: 48px; }
+      #flowSyncedPanel::after { height: 56px; }
+
+      .sheet-card { padding: 16px; border-radius: 20px; }
+      .oled-input, .oled-select { font-size: 16px; }
+    }
+
+    @media (max-width: 380px) {
+      .top-actions .pill-btn { padding: 0 6px; font-size: 10.5px; }
+      .dust-text-stage { padding: 20px 68px 10px 16px; }
+      .dust-hud-time { top: 21px; right: 14px; font-size: 11px; }
+      #dustActiveLine { font-size: 16.5px; }
+    }
+
+    @media (max-height: 540px) {
+      #dustStage { justify-content: flex-start; padding-top: 4px; gap: 10px; }
+      .dust-card { height: clamp(200px, 50dvh, 290px); }
+      #flowScroll { padding: 14vh 14px 20vh; }
+      #flowSyncedPanel::before { height: 34px; }
+      #flowSyncedPanel::after { height: 40px; }
+    }
   </style>
 </head>
 <body>
@@ -2574,6 +2687,9 @@
     });
 
     window.addEventListener('resize', () => dustEngine.resize());
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => dustEngine.resize()).observe(document.getElementById('dustCard'));
+    }
 
     /* =========================================================================
        9. BOOTSTRAP
