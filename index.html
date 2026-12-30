@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>LRC Flow — Voice Dust & OLED A2 Lyrics Player</title>
+  <meta name="description" content="LRC Flow is a pure OLED A2 Enhanced LRC lyrics player featuring word- and syllable-level karaoke synchronization and a dual Voice Dust & Flow stage." />
+  <meta name="theme-color" content="#000000" />
+  <title>LRC Flow — Voice Dust &amp; OLED A2 Lyrics Player</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23000000'/%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='12' cy='4' r='1.3' opacity='.65'/%3E%3Ccircle cx='8.4' cy='7.8' r='1.35' opacity='.85'/%3E%3Ccircle cx='12' cy='7.8' r='1.55'/%3E%3Ccircle cx='15.6' cy='7.8' r='1.35' opacity='.85'/%3E%3Ccircle cx='4.8' cy='12' r='1.3' opacity='.6'/%3E%3Ccircle cx='8.4' cy='12' r='1.55'/%3E%3Ccircle cx='12' cy='12' r='1.85'/%3E%3Ccircle cx='15.6' cy='12' r='1.55'/%3E%3Ccircle cx='19.2' cy='12' r='1.3' opacity='.6'/%3E%3Ccircle cx='8.4' cy='16.2' r='1.35' opacity='.85'/%3E%3Ccircle cx='12' cy='16.2' r='1.55'/%3E%3Ccircle cx='15.6' cy='16.2' r='1.35' opacity='.85'/%3E%3Ccircle cx='12' cy='20' r='1.3' opacity='.65'/%3E%3C/g%3E%3C/svg%3E" />
 
   <!-- Curated Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -145,6 +148,10 @@
       flex-direction: column;
       background: var(--bg-oled);
       position: relative;
+    }
+    [data-stage="flow"] #app {
+      height: 100dvh;
+      overflow: hidden;
     }
 
     /* =========================================================================
@@ -637,7 +644,9 @@
       width: 100%;
       max-width: 920px;
       margin: 0 auto;
-      height: calc(100dvh - 76px);
+      flex: 1;
+      min-height: 0;
+      align-items: stretch;
       padding: 0 18px max(16px, env(safe-area-inset-bottom));
       display: none;
       flex-direction: column;
@@ -1093,7 +1102,7 @@
         </div>
 
         <!-- Bottom-Right Circular Play/Pause Button -->
-        <button id="btnCardPlay" title="Play / Pause (Space)">
+        <button id="btnCardPlay" title="Play / Pause (Space)" aria-label="Play or pause">
           <svg id="cardSvgPlay" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;">
             <path d="M7 4.5v15l12.5-7.5z"/>
           </svg>
@@ -1135,10 +1144,10 @@
       <!-- Minimal Sleek Transport Strip below Swatches -->
       <div id="dustTransportWrap">
         <div class="transport-strip">
-          <button id="btnDustPrev" class="pill-btn icon-sq" title="Previous Track">
+          <button id="btnDustPrev" class="pill-btn icon-sq" title="Previous Track" aria-label="Previous track">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
           </button>
-          <button id="btnDustNext" class="pill-btn icon-sq" title="Next Track">
+          <button id="btnDustNext" class="pill-btn icon-sq" title="Next Track" aria-label="Next track">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
           </button>
           <span id="dustTimeCurr" class="time-mono">0:00</span>
@@ -1146,11 +1155,11 @@
             <div class="scrub-track"><div id="dustScrubFill" class="scrub-fill"></div></div>
           </div>
           <span id="dustTimeTotal" class="time-mono" style="text-align:right;">0:00</span>
-          <button id="btnDustSpeed" class="pill-btn" title="Playback Speed">1x</button>
+          <button id="btnDustSpeed" class="pill-btn" title="Playback Speed" aria-label="Cycle playback speed">1x</button>
           <div class="pill-btn" style="gap:5px;" title="Sync Offset">
-            <button id="btnOffMinus" style="font-weight:700;padding:0 3px;">-</button>
+            <button id="btnOffMinus" style="font-weight:700;padding:0 3px;" aria-label="Decrease sync offset by 50 milliseconds">-</button>
             <span id="lblOffset" style="font-family:'JetBrains Mono',monospace;font-size:11px;min-width:38px;text-align:center;">0ms</span>
-            <button id="btnOffPlus" style="font-weight:700;padding:0 3px;">+</button>
+            <button id="btnOffPlus" style="font-weight:700;padding:0 3px;" aria-label="Increase sync offset by 50 milliseconds">+</button>
           </div>
         </div>
       </div>
@@ -1181,7 +1190,7 @@
 
         <!-- Live Editable A2 Raw Panel -->
         <div id="flowRawPanel" class="flow-panel">
-          <textarea id="rawEditor" spellcheck="false"></textarea>
+          <textarea id="rawEditor" spellcheck="false" aria-label="Raw A2 Enhanced LRC Editor"></textarea>
           <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button id="btnDownloadLrc" class="pill-btn">Download .lrc</button>
             <button id="btnApplyRaw" class="pill-btn active">Apply &amp; Sync</button>
@@ -1191,14 +1200,14 @@
 
       <!-- Compact Minimal OLED Bottom Playback Bar -->
       <div class="flow-dock">
-        <button id="btnFlowPrev" class="pill-btn icon-sq" title="Previous Track">
+        <button id="btnFlowPrev" class="pill-btn icon-sq" title="Previous Track" aria-label="Previous track">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
         </button>
-        <button id="btnFlowPlay" class="pill-btn icon-sq active" title="Play / Pause (Space)">
+        <button id="btnFlowPlay" class="pill-btn icon-sq active" title="Play / Pause (Space)" aria-label="Play or pause">
           <svg id="flowSvgPlay" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="margin-left:1px;"><path d="M7 4.5v15l12.5-7.5z"/></svg>
           <svg id="flowSvgPause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>
         </button>
-        <button id="btnFlowNext" class="pill-btn icon-sq" title="Next Track">
+        <button id="btnFlowNext" class="pill-btn icon-sq" title="Next Track" aria-label="Next track">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
         </button>
         <span id="flowTimeCurr" class="time-mono">0:00</span>
@@ -1206,7 +1215,7 @@
           <div class="scrub-track"><div id="flowScrubFill" class="scrub-fill"></div></div>
         </div>
         <span id="flowTimeTotal" class="time-mono" style="text-align:right;">0:00</span>
-        <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.85" class="vol-range" title="Volume" />
+        <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.85" class="vol-range" title="Volume" aria-label="Volume" />
       </div>
     </section>
   </div>
@@ -1219,7 +1228,7 @@
     <div class="sheet-card">
       <div class="sheet-head">
         <span class="sheet-title">Playlist &amp; Built-In A2 Demos</span>
-        <button class="pill-btn icon-sq" data-close="tracksModal">✕</button>
+        <button class="pill-btn icon-sq" data-close="tracksModal" aria-label="Close playlist">✕</button>
       </div>
       <div id="tracksList" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
@@ -1230,7 +1239,7 @@
     <form id="uploadForm" class="sheet-card">
       <div class="sheet-head">
         <span class="sheet-title">Upload Audio, Art &amp; A2 LRC</span>
-        <button type="button" class="pill-btn icon-sq" data-close="uploadModal">✕</button>
+        <button type="button" class="pill-btn icon-sq" data-close="uploadModal" aria-label="Close upload modal">✕</button>
       </div>
       <div>
         <label class="field-label">Track Title (Optional)</label>
@@ -1496,10 +1505,14 @@
         this.duration = Math.max(1, dur);
         this.bpm = bpm;
         if (scale) this.scale = scale;
+        this.audioEl.onloadedmetadata = null;
         if (mode === 'audio' && audioUrl) {
           this.audioEl.src = audioUrl;
           this.audioEl.playbackRate = this.speed;
           this.audioEl.volume = this.volume;
+        } else {
+          this.audioEl.removeAttribute('src');
+          this.audioEl.load();
         }
       }
 
@@ -1944,6 +1957,7 @@
       stage: 'dust',        // 'dust' | 'flow'
       variant: 'ascii',     // 'ascii' | 'dot' | 'tile'
       preset: 'white',
+      customHex: '#38bdf8',
       dustTextMode: 'reveal', // 'reveal' | 'guide'
       speedIdx: 2,
       offsetMs: 0,
@@ -1956,6 +1970,12 @@
     };
 
     function curTrack() { return tracks[state.trackIdx]; }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
 
     function fmtTime(sec) {
       if (!isFinite(sec) || sec < 0) return '0:00';
@@ -2047,19 +2067,25 @@
       tracks.forEach((tr, idx) => {
         const item = document.createElement('div');
         item.className = 'track-item' + (idx === state.trackIdx ? ' active' : '');
+        const safeTitle = escapeHtml(tr.title);
+        const safeArtist = escapeHtml(tr.artist || (tr.type === 'timer' ? 'LRC Virtual Clock' : 'Custom Audio'));
         item.innerHTML = `
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            ${tr.art ? `<img src="${tr.art}" class="track-art-thumb" alt="" />` : `<div class="track-art-thumb">♪</div>`}
+            ${tr.art ? `<img src="${escapeHtml(tr.art)}" class="track-art-thumb" alt="" />` : `<div class="track-art-thumb">♪</div>`}
             <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tr.title}</div>
-              <div style="font-size:11px;color:var(--ui-muted);">${tr.artist || (tr.type === 'timer' ? 'LRC Virtual Clock' : 'Custom Audio')} · ${fmtTime(tr.duration)}</div>
+              <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeTitle}</div>
+              <div style="font-size:11px;color:var(--ui-muted);">${safeArtist} · ${fmtTime(tr.duration)}</div>
             </div>
           </div>
-          ${idx >= 3 ? `<button class="pill-btn icon-sq" data-del="${idx}" title="Remove">✕</button>` : ''}
+          ${idx >= 3 ? `<button class="pill-btn icon-sq" data-del="${idx}" title="Remove" aria-label="Remove track">✕</button>` : ''}
         `;
         item.addEventListener('click', e => {
           if (e.target.closest('[data-del]')) {
-            tracks.splice(idx, 1);
+            const [removed] = tracks.splice(idx, 1);
+            if (removed) {
+              if (removed.art && removed.art.startsWith('blob:')) URL.revokeObjectURL(removed.art);
+              if (removed.audioUrl && removed.audioUrl.startsWith('blob:')) URL.revokeObjectURL(removed.audioUrl);
+            }
             if (state.trackIdx >= tracks.length) state.trackIdx = 0;
             loadTrack(state.trackIdx, false);
             renderTracksList();
@@ -2159,6 +2185,9 @@
           if (state.stage === 'flow' && !state.userScrolling) {
             scrollToActiveFlowLine(activeIdx);
           }
+        } else {
+          state.activeSylKey = '';
+          renderDustLine(0);
         }
       }
 
@@ -2279,6 +2308,16 @@
     function setPreset(key) {
       state.preset = key;
       document.documentElement.setAttribute('data-preset', key);
+      if (key === 'custom') {
+        const hex = state.customHex;
+        document.documentElement.style.setProperty('--accent', hex);
+        document.documentElement.style.setProperty('--base-color', hex);
+        document.documentElement.style.setProperty('--dot-indicator', hex);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--base-color');
+        document.documentElement.style.removeProperty('--dot-indicator');
+      }
       document.querySelectorAll('.swatch-item').forEach(s => s.classList.toggle('active', s.dataset.preset === key));
     }
     document.querySelectorAll('.swatch-item[data-preset]').forEach(sw => {
@@ -2288,11 +2327,9 @@
     document.getElementById('customColorInput').addEventListener('input', e => {
       const hex = e.target.value;
       const rgb = hexToRgb(hex);
+      state.customHex = hex;
       PRESETS.custom = { base: rgb, accent: rgb, isLight: false };
       document.getElementById('customSwatchDot').style.background = hex;
-      document.documentElement.style.setProperty('--accent', hex);
-      document.documentElement.style.setProperty('--base-color', hex);
-      document.documentElement.style.setProperty('--dot-indicator', hex);
       setPreset('custom');
     });
 
@@ -2364,24 +2401,42 @@
       if (state.activeLineIdx >= 0) scrollToActiveFlowLine(state.activeLineIdx);
     });
 
-    // A2 Raw Apply & Download
-    document.getElementById('btnApplyRaw').addEventListener('click', () => {
-      const raw = document.getElementById('rawEditor').value;
+    function applyLrcToCurrentTrack(raw) {
       const t = curTrack();
       t.rawLrc = raw;
       t.parsed = parseA2LRC(raw);
-      if (t.type === 'timer') t.duration = t.parsed.maxEnd;
+      if (t.parsed.meta.title) t.title = t.parsed.meta.title;
+      if (t.parsed.meta.artist) t.artist = t.parsed.meta.artist;
+      if (t.type === 'timer') {
+        t.duration = t.parsed.maxEnd;
+        audioEngine.duration = Math.max(1, t.duration);
+        document.getElementById('dustTimeTotal').textContent = fmtTime(t.duration);
+        document.getElementById('flowTimeTotal').textContent = fmtTime(t.duration);
+      }
+      audioEngine.parsed = t.parsed;
+      state.activeLineIdx = -1;
+      state.activeSylKey = '';
+      document.getElementById('dustTrackTitle').textContent = t.title;
+      document.getElementById('flowTrackMeta').textContent = `${t.title}${t.artist ? ' · ' + t.artist : ''}`;
       renderDustLine(0);
       renderFlowPanels(t);
+      renderTracksList();
+    }
+
+    // A2 Raw Apply & Download
+    document.getElementById('btnApplyRaw').addEventListener('click', () => {
+      applyLrcToCurrentTrack(document.getElementById('rawEditor').value);
       document.querySelector('.subtab-btn[data-sub="synced"]').click();
       showToast('A2 LRC updated');
     });
     document.getElementById('btnDownloadLrc').addEventListener('click', () => {
       const blob = new Blob([document.getElementById('rawEditor').value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = (curTrack().title || 'lyrics') + '.lrc';
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     // Modals & Drawers
@@ -2484,10 +2539,7 @@
       }
       if (!audioFile && !lrcText) return;
       if (lrcText && !audioFile) {
-        const t = curTrack();
-        t.rawLrc = lrcText;
-        t.parsed = parseA2LRC(lrcText);
-        renderDustLine(0); renderFlowPanels(t);
+        applyLrcToCurrentTrack(lrcText);
         showToast('A2 LRC applied to current track');
       } else {
         const parsed = parseA2LRC(lrcText || curTrack().rawLrc);
