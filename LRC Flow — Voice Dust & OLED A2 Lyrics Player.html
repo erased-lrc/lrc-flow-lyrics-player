@@ -1,0 +1,2537 @@
+<!DOCTYPE html>
+<html lang="en" data-preset="white" data-stage="dust" data-variant="ascii" data-anim="silky">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>LRC Flow — Voice Dust & OLED A2 Lyrics Player</title>
+
+  <!-- Curated Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & VOICE DUST THEME PRESETS
+       ========================================================================= */
+    :root {
+      --bg-oled: #000000;
+      --card-bg: #141414;
+      --card-border: rgba(255, 255, 255, 0.06);
+      --card-text: #f5f5f7;
+      --card-text-muted: rgba(255, 255, 255, 0.24);
+      --card-text-sub: rgba(255, 255, 255, 0.36);
+      --card-btn-bg: #262626;
+      --card-btn-fg: #ffffff;
+      --card-btn-hover: #333336;
+
+      --ui-surface: #0b0b0d;
+      --ui-surface-2: #141417;
+      --ui-border: rgba(255, 255, 255, 0.08);
+      --ui-border-strong: rgba(255, 255, 255, 0.16);
+      --ui-text: #ffffff;
+      --ui-muted: rgba(255, 255, 255, 0.48);
+
+      --accent: #ffffff;
+      --base-color: #ffffff;
+      --accent-glow: rgba(255, 255, 255, 0.38);
+      --dot-indicator: #ffffff;
+
+      --lyric-font-dust: 'JetBrains Mono', 'IBM Plex Mono', monospace;
+      --lyric-font-flow: 'Inter', system-ui, -apple-system, sans-serif;
+      --flow-size: 30px;
+      --flow-inactive: rgba(255, 255, 255, 0.24);
+      --flow-active-base: rgba(255, 255, 255, 0.46);
+
+      --anim-dur: 0.38s;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-anim="snappy"] { --anim-dur: 0.22s; }
+    [data-anim="gentle"] { --anim-dur: 0.56s; }
+
+    /* Preset: Aqua */
+    [data-preset="aqua"] {
+      --accent: #72e8dc;
+      --base-color: #5cd6ca;
+      --accent-glow: rgba(114, 232, 220, 0.44);
+      --dot-indicator: #72e8dc;
+    }
+
+    /* Preset: Lilac */
+    [data-preset="lilac"] {
+      --accent: #e7d2f8;
+      --base-color: #f2e6fc;
+      --accent-glow: rgba(231, 210, 248, 0.44);
+      --dot-indicator: #e7d2f8;
+    }
+
+    /* Preset: Graphite (Light Card Surface, Dark Ink/Particles; Flow stays pure #000000 OLED) */
+    [data-preset="graphite"] {
+      --card-bg: #eaeaea;
+      --card-border: rgba(0, 0, 0, 0.08);
+      --card-text: #1f1f1f;
+      --card-text-muted: rgba(31, 31, 31, 0.26);
+      --card-text-sub: rgba(31, 31, 31, 0.46);
+      --card-btn-bg: #d6d6d6;
+      --card-btn-fg: #1a1a1a;
+      --card-btn-hover: #c7c7c7;
+      --accent: #d4d4d8;
+      --base-color: #222222;
+      --accent-glow: rgba(212, 212, 216, 0.32);
+      --dot-indicator: #222222;
+    }
+
+    /* Preset: Mist & Sand (True Duotone) */
+    [data-preset="mist-sand"] {
+      --accent: #e3d6c5;
+      --base-color: #b6c1ce;
+      --accent-glow: rgba(227, 214, 197, 0.42);
+      --dot-indicator: #e3d6c5;
+    }
+
+    /* =========================================================================
+       2. RESET & BASE LAYOUT
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg-oled);
+      color: var(--ui-text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.14s var(--spring), background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+    button:active { transform: scale(0.94); }
+
+    .oled-scroll {
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+    .oled-scroll::-webkit-scrollbar { width: 5px; }
+    .oled-scroll::-webkit-scrollbar-track { background: transparent; }
+    .oled-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 99px;
+    }
+
+    #app {
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-oled);
+      position: relative;
+    }
+
+    /* =========================================================================
+       3. TOP APP BAR
+       ========================================================================= */
+    #topBar {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: max(16px, env(safe-area-inset-top)) 18px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 30;
+    }
+
+    body.zen-mode #topBar,
+    body.zen-mode #dustTransportWrap,
+    body.zen-mode #dustSwatches,
+    body.zen-mode #dustSubHeader {
+      display: none !important;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .diamond-glyph {
+      width: 22px;
+      height: 22px;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    body.is-playing .d-dot {
+      animation: dotPulse 1.8s ease-in-out infinite;
+    }
+    .d-dot:nth-child(2n) { animation-delay: 0.25s; }
+    .d-dot:nth-child(3n) { animation-delay: 0.5s; }
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      white-space: nowrap;
+    }
+
+    /* Center Stage Switcher (Voice Dust | Flow) */
+    .stage-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: #101013;
+      border: 1px solid var(--ui-border);
+      border-radius: 99px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .stage-btn {
+      padding: 6px 16px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ui-muted);
+      white-space: nowrap;
+    }
+    .stage-btn:hover { color: #ffffff; }
+    .stage-btn.active {
+      background: #232328;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Right Subtle Icon/Pill Controls */
+    .top-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 10px;
+      background: #111114;
+      border: 1px solid var(--ui-border);
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.78);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .pill-btn:hover {
+      background: #1a1a1f;
+      color: #ffffff;
+      border-color: var(--ui-border-strong);
+    }
+    .pill-btn.active {
+      background: #ffffff;
+      color: #0b0b0b;
+      border-color: #ffffff;
+    }
+    .pill-btn.icon-sq {
+      width: 32px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    @media (max-width: 720px) {
+      #topBar { gap: 10px; padding-top: max(12px, env(safe-area-inset-top)); }
+      .stage-switcher { order: 3; width: 100%; justify-content: center; }
+      .stage-btn { flex: 1; text-align: center; }
+      .pill-btn { padding: 0 9px; font-size: 11.5px; }
+    }
+
+    /* Stage Visibility */
+    .stage-panel {
+      display: none;
+      width: 100%;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+    }
+    [data-stage="dust"] #dustStage { display: flex; }
+    [data-stage="flow"] #flowStageWrap { display: flex; }
+
+    /* =========================================================================
+       4. STAGE 1: VOICE DUST (FAITHFUL 60FPS STAGE)
+       ========================================================================= */
+    #dustStage {
+      justify-content: center;
+      padding: 8px 18px max(20px, env(safe-area-inset-bottom));
+      gap: 18px;
+    }
+
+    /* Sub-header directly above the Voice Dust Card */
+    #dustSubHeader {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .dust-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .track-badge {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+    .submode-toggle {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 99px;
+      background: #121215;
+      border: 1px solid var(--ui-border);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ui-muted);
+    }
+    .submode-toggle:hover { color: #ffffff; border-color: var(--ui-border-strong); }
+
+    /* Exact Voice Dust Variant Pills (As Glyph / Dot / Tile) */
+    .variant-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .variant-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.56);
+      background: transparent;
+      white-space: nowrap;
+    }
+    .variant-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .variant-btn.active {
+      background: #ffffff;
+      color: #0b0b0b;
+    }
+
+    /* The Iconic Voice Dust Card */
+    .dust-card {
+      position: relative;
+      width: 100%;
+      max-width: 780px;
+      height: 332px;
+      border-radius: 26px;
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+      transition: background-color 0.35s ease, border-color 0.35s ease;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+    }
+    @media (max-width: 600px) {
+      .dust-card { height: 308px; border-radius: 22px; }
+    }
+    body.zen-mode .dust-card {
+      max-width: 920px;
+      height: min(68dvh, 460px);
+    }
+
+    #dustCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Top-Left Monospace Lyric Display inside Card */
+    .dust-text-stage {
+      position: relative;
+      z-index: 3;
+      padding: 30px 104px 12px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    @media (max-width: 600px) {
+      .dust-text-stage { padding: 24px 82px 10px 22px; }
+    }
+
+    #dustActiveLine {
+      font-family: var(--lyric-font-dust);
+      font-size: clamp(18px, 3vw, 24px);
+      font-weight: 400;
+      line-height: 1.54;
+      letter-spacing: -0.015em;
+      color: var(--card-text);
+      min-height: 1.54em;
+      transition: color 0.3s ease;
+    }
+
+    /* Anti-Disjointed Word + Syllable Grouping */
+    .lrc-word {
+      display: inline-block;
+      white-space: nowrap;
+      vertical-align: baseline;
+    }
+    .lrc-syl {
+      display: inline;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Sub-mode 1: Dust Reveal (faithful to Voice Dust) */
+    #dustActiveLine.style-reveal .lrc-syl {
+      opacity: 0;
+      filter: blur(1.5px);
+      transition: opacity 0.16s ease, filter 0.16s ease;
+    }
+    #dustActiveLine.style-reveal .lrc-syl.is-done {
+      opacity: 1;
+      filter: blur(0px);
+      color: var(--card-text);
+    }
+    #dustActiveLine.style-reveal .lrc-syl.is-active {
+      opacity: var(--syl-alpha, 0.12);
+      filter: blur(var(--syl-blur, 1.2px));
+      color: var(--card-text);
+    }
+
+    /* Sub-mode 2: Line Guide (PRD Karaoke Sweep) */
+    #dustActiveLine.style-guide .lrc-syl {
+      opacity: 1;
+      filter: none;
+      color: var(--card-text-muted);
+    }
+    #dustActiveLine.style-guide .lrc-syl.is-done {
+      color: var(--card-text);
+    }
+    #dustActiveLine.style-guide .lrc-syl.is-active {
+      background-image: linear-gradient(
+        90deg,
+        var(--card-text) var(--p, 0%),
+        var(--card-text-muted) var(--p, 0%)
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+
+    #dustNextPreview {
+      font-family: var(--lyric-font-dust);
+      font-size: 12px;
+      color: var(--card-text-sub);
+      opacity: 0.52;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.3s ease;
+    }
+
+    /* Top-Right Elapsed HUD */
+    .dust-hud-time {
+      position: absolute;
+      top: 32px;
+      right: 28px;
+      z-index: 4;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--card-text-sub);
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 600px) {
+      .dust-hud-time { top: 26px; right: 20px; font-size: 12px; }
+    }
+    .hud-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--dot-indicator);
+      opacity: 0.5;
+      transition: background-color 0.3s ease, opacity 0.25s ease;
+    }
+    body.is-playing .hud-dot {
+      opacity: 1;
+      box-shadow: 0 0 8px var(--accent-glow);
+      animation: dotBeat 1.2s ease-in-out infinite;
+    }
+    @keyframes dotBeat {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.45; }
+    }
+
+    /* Bottom-Right Circular Play/Pause Button */
+    #btnCardPlay {
+      position: absolute;
+      right: 26px;
+      bottom: 24px;
+      z-index: 5;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background-color: var(--card-btn-bg);
+      color: var(--card-btn-fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+    }
+    #btnCardPlay:hover { background-color: var(--card-btn-hover); transform: scale(1.04); }
+    #btnCardPlay:active { transform: scale(0.92); }
+
+    /* Color Swatches Row directly below Card */
+    #dustSwatches {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 10px;
+    }
+    .swatch-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 4px;
+      position: relative;
+    }
+    .swatch-ring {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid transparent;
+      transition: border-color 0.22s ease, transform 0.2s var(--spring);
+    }
+    .swatch-item.active .swatch-ring {
+      border-color: #ffffff;
+      transform: scale(1.06);
+    }
+    .swatch-dot {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: block;
+    }
+    .swatch-dot.mist-sand {
+      background: linear-gradient(135deg, #b6c1ce 0%, #b6c1ce 50%, #e3d6c5 50%, #e3d6c5 100%);
+    }
+    .swatch-dot.custom-grad {
+      background: conic-gradient(#ff6b6b, #ffd93d, #6bcb77, #4d96ff, #c77dff, #ff6b6b);
+    }
+    .swatch-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.45);
+      white-space: nowrap;
+    }
+    .swatch-item.active .swatch-label {
+      color: #ffffff;
+      font-weight: 600;
+    }
+    #customColorInput {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Minimal Sleek Transport Strip below Swatches */
+    #dustTransportWrap {
+      width: 100%;
+      max-width: 780px;
+    }
+    .transport-strip {
+      background: #0b0b0d;
+      border: 1px solid var(--ui-border);
+      border-radius: 18px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .scrub-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 140px;
+      padding: 8px 0;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .scrub-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      position: relative;
+    }
+    .scrub-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+    .time-mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--ui-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 34px;
+    }
+
+    /* =========================================================================
+       5. STAGE 2: PURE #000000 OLED "FLOW" STAGE (ZERO VISUALIZER / ANALYSER)
+       ========================================================================= */
+    #flowStageWrap {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      height: calc(100dvh - 76px);
+      padding: 0 18px max(16px, env(safe-area-inset-bottom));
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      background: #000000;
+    }
+    body.zen-mode #flowStageWrap {
+      position: fixed;
+      inset: 0;
+      max-width: none;
+      height: 100dvh;
+      padding: 16px 24px;
+      z-index: 60;
+    }
+
+    /* Flow Sub-tabs (Synced | Static | A2 Raw) */
+    .flow-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .subtab-group {
+      display: inline-flex;
+      align-items: center;
+      background: #0c0c0f;
+      border: 1px solid var(--ui-border);
+      border-radius: 99px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .subtab-btn {
+      padding: 5px 13px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ui-muted);
+    }
+    .subtab-btn.active {
+      background: #1f1f24;
+      color: #ffffff;
+    }
+
+    /* Flow Main Viewport (100% Pure #000000 OLED, No Canvas) */
+    .flow-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    .flow-panel {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+    .flow-viewport[data-sub="synced"] #flowSyncedPanel { display: block; }
+    .flow-viewport[data-sub="static"] #flowStaticPanel { display: block; }
+    .flow-viewport[data-sub="raw"]    #flowRawPanel    { display: flex; }
+
+    /* Seamless OLED Edge Fade Masks for Synced Panel */
+    #flowSyncedPanel {
+      position: relative;
+      height: 100%;
+    }
+    #flowSyncedPanel::before,
+    #flowSyncedPanel::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 4;
+    }
+    #flowSyncedPanel::before {
+      top: 0;
+      height: 76px;
+      background: linear-gradient(to bottom, #000000 0%, transparent 100%);
+    }
+    #flowSyncedPanel::after {
+      bottom: 0;
+      height: 84px;
+      background: linear-gradient(to top, #000000 0%, transparent 100%);
+    }
+
+    #flowScroll {
+      width: 100%;
+      height: 100%;
+      padding: 24vh 20px 34vh;
+      font-family: var(--lyric-font-flow);
+    }
+
+    .flow-line {
+      font-size: var(--flow-size);
+      line-height: 1.42;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      padding: 10px 14px;
+      margin: 6px 0;
+      border-radius: 14px;
+      cursor: pointer;
+      color: var(--flow-inactive);
+      transform-origin: left center;
+      transform: scale(0.97);
+      transition: transform var(--anim-dur) var(--spring), color var(--anim-dur) ease, filter var(--anim-dur) ease, background-color 0.2s ease;
+    }
+    .flow-line:hover { background-color: rgba(255, 255, 255, 0.04); }
+
+    body.depth-blur .flow-line:not(.is-active) { filter: blur(1.5px); }
+    body.depth-blur .flow-line:not(.is-active):hover { filter: blur(0px); }
+
+    .flow-line.is-active {
+      color: var(--flow-active-base);
+      transform: scale(1.02);
+      filter: blur(0px);
+    }
+    .flow-line.is-active .lrc-syl {
+      background-image: linear-gradient(
+        90deg,
+        var(--accent) var(--p, 0%),
+        var(--flow-active-base) var(--p, 0%)
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+
+    /* Floating "Sync to Active" Pill when user scrolls manually */
+    #btnResync {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      z-index: 8;
+      padding: 7px 14px;
+      border-radius: 99px;
+      background: #16161a;
+      border: 1px solid var(--ui-border-strong);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.25s var(--spring);
+    }
+    #btnResync.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Static Lyrics Panel */
+    #flowStaticPanel {
+      padding: 20px 14px 40px;
+      font-family: var(--lyric-font-flow);
+      font-size: clamp(18px, 2.4vw, 22px);
+      line-height: 1.75;
+      color: rgba(255, 255, 255, 0.84);
+      white-space: pre-wrap;
+    }
+
+    /* A2 Raw Editor Panel */
+    #flowRawPanel {
+      flex-direction: column;
+      gap: 10px;
+      padding: 8px 0;
+    }
+    #rawEditor {
+      flex: 1;
+      width: 100%;
+      background: #08080a;
+      border: 1px solid var(--ui-border);
+      border-radius: 16px;
+      padding: 14px;
+      color: #e4e4e7;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      line-height: 1.65;
+      resize: none;
+      outline: none;
+    }
+    #rawEditor:focus { border-color: var(--accent); }
+
+    /* Compact Minimal OLED Bottom Playback Bar for Flow */
+    .flow-dock {
+      background: #0a0a0c;
+      border: 1px solid var(--ui-border);
+      border-radius: 18px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .vol-range {
+      width: 72px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* =========================================================================
+       6. DRAWERS & MODALS (UPLOAD, PLAYLIST, CUSTOMIZATION)
+       ========================================================================= */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .backdrop.open { display: flex; }
+
+    .sheet-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: 88dvh;
+      background: #101013;
+      border: 1px solid var(--ui-border-strong);
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.95);
+      overflow-y: auto;
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sheet-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ui-muted);
+      margin-bottom: 6px;
+    }
+    .oled-input, .oled-select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #070709;
+      border: 1px solid var(--ui-border);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .oled-input:focus, .oled-select:focus { border-color: #ffffff; }
+    .oled-select option { background: #141417; color: #ffffff; }
+
+    .cta-btn {
+      width: 100%;
+      padding: 11px;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #0b0b0b;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: #09090b;
+      border: 1px solid var(--ui-border);
+      cursor: pointer;
+    }
+    .track-item.active {
+      border-color: var(--accent);
+      background: #141418;
+    }
+    .track-art-thumb {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      object-fit: cover;
+      background: #1b1b20;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--ui-muted);
+    }
+
+    #dropOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: rgba(0, 0, 0, 0.86);
+      border: 2px dashed rgba(255, 255, 255, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    #dropOverlay.show { display: flex; }
+
+    #toast {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-18px);
+      z-index: 100;
+      padding: 8px 16px;
+      border-radius: 99px;
+      background: #1a1a1f;
+      border: 1px solid var(--ui-border-strong);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.24s var(--spring);
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #btnExitZen {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 75;
+      display: none;
+      padding: 7px 14px;
+      border-radius: 99px;
+      background: rgba(20, 20, 24, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    body.zen-mode #btnExitZen { display: inline-flex; }
+  </style>
+</head>
+<body>
+  <div id="toast"></div>
+  <div id="dropOverlay">Drop Audio (.mp3/.wav) or A2 Enhanced .lrc File</div>
+  <button id="btnExitZen">Exit Zen (Esc)</button>
+
+  <div id="app">
+    <!-- =======================================================================
+         1. TOP APP BAR
+         ======================================================================= -->
+    <header id="topBar">
+      <!-- Left: Iconic 4x4 Dotted-Diamond Voice Dust Glyph + LRC Flow -->
+      <div class="brand-wrap">
+        <svg class="diamond-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle class="d-dot" cx="12" cy="3.5" r="1.35" opacity="0.65" />
+          <circle class="d-dot" cx="8.2" cy="7.5" r="1.4" opacity="0.82" />
+          <circle class="d-dot" cx="12" cy="7.5" r="1.65" />
+          <circle class="d-dot" cx="15.8" cy="7.5" r="1.4" opacity="0.82" />
+          <circle class="d-dot" cx="4.4" cy="12" r="1.35" opacity="0.58" />
+          <circle class="d-dot" cx="8.2" cy="12" r="1.65" />
+          <circle class="d-dot" cx="12" cy="12" r="1.95" />
+          <circle class="d-dot" cx="15.8" cy="12" r="1.65" />
+          <circle class="d-dot" cx="19.6" cy="12" r="1.35" opacity="0.58" />
+          <circle class="d-dot" cx="8.2" cy="16.5" r="1.4" opacity="0.82" />
+          <circle class="d-dot" cx="12" cy="16.5" r="1.65" />
+          <circle class="d-dot" cx="15.8" cy="16.5" r="1.4" opacity="0.82" />
+          <circle class="d-dot" cx="12" cy="20.5" r="1.35" opacity="0.65" />
+        </svg>
+        <span class="brand-title">LRC Flow</span>
+      </div>
+
+      <!-- Center: Sleek Segmented Stage Switcher -->
+      <nav class="stage-switcher" aria-label="Stage">
+        <button class="stage-btn active" data-stage="dust">Voice Dust</button>
+        <button class="stage-btn" data-stage="flow">Flow</button>
+      </nav>
+
+      <!-- Right: Subtle Pill Controls -->
+      <div class="top-actions">
+        <button id="btnOpenTracks" class="pill-btn">Tracks</button>
+        <button id="btnOpenUpload" class="pill-btn">+ Upload</button>
+        <button id="btnOpenStyle" class="pill-btn">Style</button>
+        <button id="btnZen" class="pill-btn" title="Zen Fullscreen (F)">Zen</button>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         2. STAGE 1: VOICE DUST (FAITHFUL 60FPS STAGE)
+         ======================================================================= -->
+    <section id="dustStage" class="stage-panel">
+      <!-- Directly above Card: Track/Submode on Left, As Glyph / Dot / Tile on Right -->
+      <div id="dustSubHeader">
+        <div class="dust-meta-left">
+          <span id="dustTrackTitle" class="track-badge">Voice Dust — Remind Me</span>
+          <button id="btnDustTextMode" class="submode-toggle" title="Switch between Dust Reveal and Line Guide">Dust Reveal</button>
+        </div>
+
+        <div class="variant-group" role="group" aria-label="Voice Dust Variant">
+          <button class="variant-btn active" data-variant="ascii" title="As Glyph (1)">As Glyph</button>
+          <button class="variant-btn" data-variant="dot" title="Dot Matrix (2)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="3" cy="3" r="1.5"/><circle cx="8" cy="3" r="1.5"/><circle cx="13" cy="3" r="1.5"/>
+              <circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/>
+              <circle cx="3" cy="13" r="1.5"/><circle cx="8" cy="13" r="1.5"/><circle cx="13" cy="13" r="1.5"/>
+            </svg>
+            Dot
+          </button>
+          <button class="variant-btn" data-variant="tile" title="Tile Matrix (3)">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/>
+              <rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/>
+            </svg>
+            Tile
+          </button>
+        </div>
+      </div>
+
+      <!-- The Voice Dust Card -->
+      <div id="dustCard" class="dust-card">
+        <canvas id="dustCanvas"></canvas>
+
+        <!-- Top-Left Monospace Lyric Stage -->
+        <div class="dust-text-stage">
+          <div id="dustActiveLine" class="style-reveal"></div>
+          <div id="dustNextPreview"></div>
+        </div>
+
+        <!-- Top-Right Elapsed HUD -->
+        <div class="dust-hud-time">
+          <span class="hud-dot"></span>
+          <span id="cardTime">0:00</span>
+        </div>
+
+        <!-- Bottom-Right Circular Play/Pause Button -->
+        <button id="btnCardPlay" title="Play / Pause (Space)">
+          <svg id="cardSvgPlay" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;">
+            <path d="M7 4.5v15l12.5-7.5z"/>
+          </svg>
+          <svg id="cardSvgStop" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+            <rect x="5" y="5" width="14" height="14" rx="2.6"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Exact 5 + 1 Color Swatches Row directly below Card -->
+      <div id="dustSwatches" role="radiogroup" aria-label="Color Theme">
+        <button class="swatch-item active" data-preset="white">
+          <span class="swatch-ring"><span class="swatch-dot" style="background:#ffffff;"></span></span>
+          <span class="swatch-label">White</span>
+        </button>
+        <button class="swatch-item" data-preset="aqua">
+          <span class="swatch-ring"><span class="swatch-dot" style="background:#72e8dc;"></span></span>
+          <span class="swatch-label">Aqua</span>
+        </button>
+        <button class="swatch-item" data-preset="lilac">
+          <span class="swatch-ring"><span class="swatch-dot" style="background:#e7d2f8;"></span></span>
+          <span class="swatch-label">Lilac</span>
+        </button>
+        <button class="swatch-item" data-preset="graphite">
+          <span class="swatch-ring"><span class="swatch-dot" style="background:#6a6a6a;"></span></span>
+          <span class="swatch-label">Graphite</span>
+        </button>
+        <button class="swatch-item" data-preset="mist-sand">
+          <span class="swatch-ring"><span class="swatch-dot mist-sand"></span></span>
+          <span class="swatch-label">Mist &amp; Sand</span>
+        </button>
+        <div class="swatch-item" data-preset="custom" id="customSwatchItem" title="Pick Custom Accent">
+          <span class="swatch-ring"><span id="customSwatchDot" class="swatch-dot custom-grad"></span></span>
+          <span class="swatch-label">Custom</span>
+          <input id="customColorInput" type="color" value="#38bdf8" aria-label="Custom Accent Color" />
+        </div>
+      </div>
+
+      <!-- Minimal Sleek Transport Strip below Swatches -->
+      <div id="dustTransportWrap">
+        <div class="transport-strip">
+          <button id="btnDustPrev" class="pill-btn icon-sq" title="Previous Track">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button id="btnDustNext" class="pill-btn icon-sq" title="Next Track">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <span id="dustTimeCurr" class="time-mono">0:00</span>
+          <div id="dustScrub" class="scrub-wrap">
+            <div class="scrub-track"><div id="dustScrubFill" class="scrub-fill"></div></div>
+          </div>
+          <span id="dustTimeTotal" class="time-mono" style="text-align:right;">0:00</span>
+          <button id="btnDustSpeed" class="pill-btn" title="Playback Speed">1x</button>
+          <div class="pill-btn" style="gap:5px;" title="Sync Offset">
+            <button id="btnOffMinus" style="font-weight:700;padding:0 3px;">-</button>
+            <span id="lblOffset" style="font-family:'JetBrains Mono',monospace;font-size:11px;min-width:38px;text-align:center;">0ms</span>
+            <button id="btnOffPlus" style="font-weight:700;padding:0 3px;">+</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         3. STAGE 2: PURE #000000 OLED "FLOW" STAGE (ZERO VISUALIZER / ANALYSER)
+         ======================================================================= -->
+    <section id="flowStageWrap" class="stage-panel">
+      <div class="flow-subbar">
+        <div class="subtab-group" role="tablist">
+          <button class="subtab-btn active" data-sub="synced">Synced</button>
+          <button class="subtab-btn" data-sub="static">Static</button>
+          <button class="subtab-btn" data-sub="raw">A2 Raw</button>
+        </div>
+        <span id="flowTrackMeta" style="font-size:12px;color:var(--ui-muted);font-weight:600;"></span>
+      </div>
+
+      <div id="flowViewport" class="flow-viewport" data-sub="synced">
+        <!-- Synced A2 Karaoke Panel -->
+        <div id="flowSyncedPanel" class="flow-panel">
+          <div id="flowScroll" class="oled-scroll"></div>
+          <button id="btnResync">Sync to Active</button>
+        </div>
+
+        <!-- Static Lyrics Panel -->
+        <div id="flowStaticPanel" class="flow-panel oled-scroll"></div>
+
+        <!-- Live Editable A2 Raw Panel -->
+        <div id="flowRawPanel" class="flow-panel">
+          <textarea id="rawEditor" spellcheck="false"></textarea>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button id="btnDownloadLrc" class="pill-btn">Download .lrc</button>
+            <button id="btnApplyRaw" class="pill-btn active">Apply &amp; Sync</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Minimal OLED Bottom Playback Bar -->
+      <div class="flow-dock">
+        <button id="btnFlowPrev" class="pill-btn icon-sq" title="Previous Track">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button id="btnFlowPlay" class="pill-btn icon-sq active" title="Play / Pause (Space)">
+          <svg id="flowSvgPlay" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="margin-left:1px;"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+          <svg id="flowSvgPause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>
+        </button>
+        <button id="btnFlowNext" class="pill-btn icon-sq" title="Next Track">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <span id="flowTimeCurr" class="time-mono">0:00</span>
+        <div id="flowScrub" class="scrub-wrap">
+          <div class="scrub-track"><div id="flowScrubFill" class="scrub-fill"></div></div>
+        </div>
+        <span id="flowTimeTotal" class="time-mono" style="text-align:right;">0:00</span>
+        <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.85" class="vol-range" title="Volume" />
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================================
+       4. MODALS & DRAWERS (TRACKS, UPLOAD, STYLE)
+       ========================================================================= -->
+  <!-- Tracks / Playlist Drawer -->
+  <div id="tracksModal" class="backdrop">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <span class="sheet-title">Playlist &amp; Built-In A2 Demos</span>
+        <button class="pill-btn icon-sq" data-close="tracksModal">✕</button>
+      </div>
+      <div id="tracksList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Upload Audio, Album Art & A2 LRC Modal -->
+  <div id="uploadModal" class="backdrop">
+    <form id="uploadForm" class="sheet-card">
+      <div class="sheet-head">
+        <span class="sheet-title">Upload Audio, Art &amp; A2 LRC</span>
+        <button type="button" class="pill-btn icon-sq" data-close="uploadModal">✕</button>
+      </div>
+      <div>
+        <label class="field-label">Track Title (Optional)</label>
+        <input id="upTitle" type="text" class="oled-input" placeholder="Auto-detected from LRC or filename" />
+      </div>
+      <div>
+        <label class="field-label">Audio File (Optional — leave empty for Virtual Clock)</label>
+        <input id="upAudio" type="file" accept="audio/*" class="oled-input" />
+      </div>
+      <div>
+        <label class="field-label">Album Art (Optional)</label>
+        <input id="upArt" type="file" accept="image/*" class="oled-input" />
+      </div>
+      <div>
+        <label class="field-label">A2 Enhanced .lrc File or Paste Raw Text</label>
+        <input id="upLrcFile" type="file" accept=".lrc,.txt" class="oled-input" style="margin-bottom:8px;" />
+        <textarea id="upLrcText" rows="5" class="oled-input" style="font-family:'JetBrains Mono',monospace;font-size:12px;" placeholder="[00:00.60]<00:00.60>Re<00:00.95>mind <00:01.30>me <00:01.58>to <00:01.86>call..."></textarea>
+      </div>
+      <button type="submit" class="cta-btn">Add to Playlist &amp; Play</button>
+    </form>
+  </div>
+
+  <!-- Customization / Style Drawer -->
+  <div id="styleModal" class="backdrop">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <span class="sheet-title">Lyrics &amp; Playback Style</span>
+        <button class="pill-btn icon-sq" data-close="styleModal">✕</button>
+      </div>
+      <div>
+        <label class="field-label">Font Family</label>
+        <select id="fontSelect" class="oled-select">
+          <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+          <option value="'Inter', sans-serif">Inter</option>
+          <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+          <option value="'Nunito', sans-serif">Nunito</option>
+          <option value="'Architects Daughter', cursive">Architects Daughter</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label">Upload Custom Font (.ttf, .otf, .woff2)</label>
+        <input id="customFontInput" type="file" accept=".ttf,.otf,.woff,.woff2" class="oled-input" />
+      </div>
+      <div>
+        <label class="field-label">Flow Lyrics Font Size (<span id="lblFontSize">30px</span>)</label>
+        <input id="fontSizeRange" type="range" min="20" max="44" value="30" style="width:100%;accent-color:var(--accent);" />
+      </div>
+      <div>
+        <label class="field-label">Transition Feel</label>
+        <div style="display:flex;gap:8px;">
+          <button class="pill-btn active" data-anim-pick="silky" style="flex:1;justify-content:center;">Silky</button>
+          <button class="pill-btn" data-anim-pick="snappy" style="flex:1;justify-content:center;">Snappy</button>
+          <button class="pill-btn" data-anim-pick="gentle" style="flex:1;justify-content:center;">Gentle</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:13px;font-weight:600;">Flow Inactive Depth Blur</span>
+        <button id="btnToggleBlur" class="pill-btn">Off</button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="htmlAudio" crossorigin="anonymous" preload="auto"></audio>
+
+  <script>
+    /* =========================================================================
+       1. ANTI-DISJOINTED A2 ENHANCED LRC PARSER
+       ========================================================================= */
+    function parseTs(str) {
+      const m = str.match(/(\d+):(\d+(?:\.\d+)?)/);
+      return m ? parseInt(m[1], 10) * 60 + parseFloat(m[2]) : 0;
+    }
+
+    function parseA2LRC(raw) {
+      const meta = { title: '', artist: '', offsetMs: 0 };
+      const rawLines = [];
+      let isEnhanced = false;
+
+      for (const line of (raw || '').replace(/\r\n/g, '\n').split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        const ti = t.match(/^\[ti:(.*)\]$/i); if (ti) { meta.title = ti[1].trim(); continue; }
+        const ar = t.match(/^\[ar:(.*)\]$/i); if (ar) { meta.artist = ar[1].trim(); continue; }
+        const of = t.match(/^\[offset:\s*([+-]?\d+)\s*\]$/i); if (of) { meta.offsetMs = parseInt(of[1], 10) || 0; continue; }
+
+        const re = /\[(\d+:\d+(?:\.\d+)?)\]/g;
+        const times = [];
+        let m, lastIdx = 0;
+        while ((m = re.exec(t)) !== null) {
+          times.push(parseTs(m[1]));
+          lastIdx = re.lastIndex;
+        }
+        if (!times.length) continue;
+        const body = t.slice(lastIdx);
+        if (!body.trim()) continue;
+        times.forEach(st => rawLines.push({ startTime: st, body }));
+      }
+
+      rawLines.sort((a, b) => a.startTime - b.startTime);
+
+      const lines = rawLines.map((item, idx) => {
+        const nextStart = rawLines[idx + 1] ? rawLines[idx + 1].startTime : item.startTime + 4.0;
+        const inRe = /<(\d+:\d+(?:\.\d+)?)>/g;
+        const tags = [];
+        let m;
+        while ((m = inRe.exec(item.body)) !== null) {
+          tags.push({ time: parseTs(m[1]), index: m.index, len: m[0].length });
+        }
+
+        const syllables = [];
+        if (tags.length > 0) {
+          isEnhanced = true;
+          if (tags[0].index > 0) {
+            syllables.push({ text: item.body.slice(0, tags[0].index), startTime: item.startTime, endTime: tags[0].time });
+          }
+          for (let i = 0; i < tags.length; i++) {
+            const cur = tags[i], nxt = tags[i + 1];
+            const seg = item.body.slice(cur.index + cur.len, nxt ? nxt.index : item.body.length);
+            if (!seg.length) {
+              if (syllables.length) syllables[syllables.length - 1].endTime = cur.time;
+              continue;
+            }
+            syllables.push({ text: seg, startTime: cur.time, endTime: nxt ? nxt.time : null });
+          }
+          for (let i = 0; i < syllables.length; i++) {
+            const s = syllables[i];
+            if (s.endTime === null || s.endTime <= s.startTime) {
+              s.endTime = i < syllables.length - 1
+                ? Math.max(s.startTime + 0.08, syllables[i + 1].startTime)
+                : Math.min(nextStart, s.startTime + 1.15);
+            }
+          }
+        } else {
+          // Standard LRC fallback
+          const plain = item.body.trim();
+          const toks = plain.split(/(\s+)/).filter(Boolean);
+          const chars = Math.max(1, plain.replace(/\s+/g, '').length);
+          const dur = Math.max(0.7, Math.min(nextStart - item.startTime, 5.2));
+          let cur = item.startTime;
+          for (const tk of toks) {
+            if (/^\s+$/.test(tk)) {
+              if (syllables.length) syllables[syllables.length - 1].text += tk;
+            } else {
+              const d = Math.max(0.12, (tk.length / chars) * dur);
+              syllables.push({ text: tk, startTime: cur, endTime: cur + d });
+              cur += d;
+            }
+          }
+        }
+
+        // Anti-disjointed word grouping: split strictly on whitespace
+        const words = [];
+        let curWord = [];
+        for (const s of syllables) {
+          for (const part of s.text.split(/(\s+)/).filter(Boolean)) {
+            if (/^\s+$/.test(part)) {
+              if (curWord.length) { words.push(curWord); curWord = []; }
+            } else {
+              curWord.push({ text: part, startTime: s.startTime, endTime: s.endTime });
+            }
+          }
+        }
+        if (curWord.length) words.push(curWord);
+
+        const endTime = syllables.length ? syllables[syllables.length - 1].endTime : item.startTime + 2.0;
+        const plainText = syllables.map(s => s.text).join('').replace(/\s+/g, ' ').trim();
+        return { index: idx, startTime: item.startTime, endTime, plainText, syllables, words };
+      });
+
+      const maxEnd = lines.length ? lines[lines.length - 1].endTime + 1.8 : 12;
+      return { meta, lines, isEnhanced, maxEnd };
+    }
+
+    /* =========================================================================
+       2. BUILT-IN 3 A2 SYNTH DEMO TRACKS
+       ========================================================================= */
+    const DEMO_REMIND_ME = `[ti:Voice Dust — Remind Me]
+[ar:LRC Flow Rhodes]
+[00:00.60]<00:00.60>Re<00:00.95>mind <00:01.30>me <00:01.58>to <00:01.86>call <00:02.22>Ma<00:02.52>ya <00:02.88>to<00:03.16>mor<00:03.46>row <00:03.84>mor<00:04.22>ning.<00:05.10>
+[00:05.60]<00:05.60>Sil<00:05.92>hou<00:06.24>ettes <00:06.64>are <00:06.92>ri<00:07.24>sing <00:07.62>from <00:07.94>the <00:08.26>vel<00:08.58>vet <00:08.96>floor<00:09.85>
+[00:10.30]<00:10.30>E<00:10.56>lec<00:10.82>tri<00:11.08>ci<00:11.34>ty <00:11.74>is <00:12.04>dan<00:12.36>cing <00:12.74>in <00:13.02>the <00:13.34>qui<00:13.68>et <00:14.06>air<00:14.95>
+[00:15.40]<00:15.40>Con<00:15.72>stel<00:16.04>la<00:16.34>tions <00:16.78>gath<00:17.12>er <00:17.46>where <00:17.80>the <00:18.12>syl<00:18.42>la<00:18.72>bles <00:19.16>a<00:19.48>lign<00:20.40>
+[00:20.85]<00:20.85>Har<00:21.18>mo<00:21.52>nies <00:21.96>dis<00:22.28>solve <00:22.68>in<00:22.98>to <00:23.32>a <00:23.62>lu<00:23.96>mi<00:24.28>nous <00:24.72>stream<00:25.70>`;
+
+    const DEMO_MIDNIGHT = `[ti:Midnight Frequency]
+[ar:OLED Synthwave]
+[00:00.70]<00:00.70>Il<00:01.08>lu<00:01.46>mi<00:01.84>na<00:02.22>ting <00:02.76>the <00:03.16>vel<00:03.58>vet <00:04.04>sky<00:05.05>
+[00:05.55]<00:05.55>Fre<00:05.92>quen<00:06.30>cy <00:06.82>is <00:07.18>pul<00:07.56>sing <00:08.06>in <00:08.42>the <00:08.82>dark<00:09.85>
+[00:10.35]<00:10.35>Gra<00:10.72>vi<00:11.10>ty <00:11.62>melts <00:12.16>a<00:12.54>way <00:13.06>to<00:13.48>night<00:14.50>
+[00:15.00]<00:15.00>Six<00:15.38>ty <00:15.78>frames <00:16.34>of <00:16.72>li<00:17.12>quid <00:17.62>light<00:18.80>`;
+
+    const DEMO_STARLIGHT = `[ti:Starlight Silhouette]
+[ar:Lo-Fi Electric Piano]
+[00:00.80]<00:00.80>Star<00:01.24>light <00:01.76>sil<00:02.18>hou<00:02.60>ette <00:03.22>on <00:03.62>the <00:04.06>win<00:04.52>dow<00:05.45>
+[00:06.00]<00:06.00>Me<00:06.42>mo<00:06.84>ries <00:07.46>drif<00:07.90>ting <00:08.48>like <00:08.92>a <00:09.32>whis<00:09.78>per<00:10.80>
+[00:11.35]<00:11.35>Ev<00:11.74>ery <00:12.24>syl<00:12.66>la<00:13.08>ble <00:13.68>glows <00:14.28>in <00:14.68>the <00:15.12>mid<00:15.58>night<00:16.70>`;
+
+    /* =========================================================================
+       3. WEB AUDIO API SYNTH + ANALYSERNODE (ONLY READ IN VOICE DUST STAGE)
+       ========================================================================= */
+    class AudioEngine {
+      constructor(htmlAudioEl) {
+        this.audioEl = htmlAudioEl;
+        this.ctx = null;
+        this.master = null;
+        this.analyser = null;
+        this.mediaSrc = null;
+        this.freqData = new Uint8Array(128);
+        this.timeData = new Uint8Array(128);
+
+        this.mode = 'synth'; // 'synth' | 'audio' | 'timer'
+        this.playing = false;
+        this.startPerf = 0;
+        this.offset = 0;
+        this.speed = 1.0;
+        this.volume = 0.85;
+        this.duration = 27;
+        this.parsed = null;
+        this.bpm = 96;
+        this.scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
+        this.timer = null;
+        this.seenSyl = new Set();
+        this.seenBeat = new Set();
+        this.onEnded = null;
+      }
+
+      ensureCtx() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = this.volume;
+          this.analyser = this.ctx.createAnalyser();
+          this.analyser.fftSize = 256;
+          this.analyser.smoothingTimeConstant = 0.82;
+          this.master.connect(this.analyser);
+          this.analyser.connect(this.ctx.destination);
+          this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+          this.timeData = new Uint8Array(this.analyser.frequencyBinCount);
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      }
+
+      connectHtmlAudio() {
+        this.ensureCtx();
+        if (!this.mediaSrc) {
+          try {
+            this.mediaSrc = this.ctx.createMediaElementSource(this.audioEl);
+            this.mediaSrc.connect(this.master);
+          } catch (e) {}
+        }
+      }
+
+      setVolume(v) {
+        this.volume = v;
+        this.audioEl.volume = v;
+        if (this.master) this.master.gain.value = v;
+      }
+
+      load(mode, parsed, dur, bpm = 96, scale = null, audioUrl = null) {
+        this.stop();
+        this.mode = mode;
+        this.parsed = parsed;
+        this.duration = Math.max(1, dur);
+        this.bpm = bpm;
+        if (scale) this.scale = scale;
+        if (mode === 'audio' && audioUrl) {
+          this.audioEl.src = audioUrl;
+          this.audioEl.playbackRate = this.speed;
+          this.audioEl.volume = this.volume;
+        }
+      }
+
+      setSpeed(s) {
+        const cur = this.time();
+        this.speed = s;
+        this.audioEl.playbackRate = s;
+        if (this.playing && this.mode !== 'audio') {
+          this.offset = cur;
+          this.startPerf = performance.now();
+          this.seenSyl.clear();
+          this.seenBeat.clear();
+        }
+      }
+
+      time() {
+        if (this.mode === 'audio') return this.audioEl.currentTime || 0;
+        if (!this.playing) return this.offset;
+        return Math.min(this.duration, this.offset + ((performance.now() - this.startPerf) / 1000) * this.speed);
+      }
+
+      getDuration() {
+        if (this.mode === 'audio') return this.audioEl.duration || this.duration || 1;
+        return this.duration;
+      }
+
+      play() {
+        if (this.mode === 'audio') {
+          this.connectHtmlAudio();
+          this.audioEl.play().catch(() => {});
+          this.playing = true;
+          return;
+        }
+        if (this.mode === 'synth') this.ensureCtx();
+        if (this.offset >= this.duration - 0.05) this.offset = 0;
+        this.playing = true;
+        this.startPerf = performance.now();
+        this.seenSyl.clear();
+        this.seenBeat.clear();
+        this.tick();
+        this.timer = setInterval(() => this.tick(), 40);
+      }
+
+      pause() {
+        if (this.mode === 'audio') {
+          this.audioEl.pause();
+          this.playing = false;
+          return;
+        }
+        if (!this.playing) return;
+        this.offset = this.time();
+        this.playing = false;
+        clearInterval(this.timer);
+      }
+
+      stop() {
+        this.audioEl.pause();
+        this.audioEl.currentTime = 0;
+        this.playing = false;
+        this.offset = 0;
+        clearInterval(this.timer);
+      }
+
+      seek(sec) {
+        const clamped = Math.max(0, Math.min(sec, this.getDuration()));
+        if (this.mode === 'audio') {
+          this.audioEl.currentTime = clamped;
+          return;
+        }
+        const was = this.playing;
+        if (was) this.pause();
+        this.offset = clamped;
+        if (was) this.play();
+      }
+
+      // Only called when Voice Dust stage is active!
+      sampleDustEnergy(sylPulse = 0) {
+        if (!this.playing) return { rms: 0, low: 0, mid: 0, high: 0 };
+        if (this.analyser && this.mode !== 'timer') {
+          this.analyser.getByteTimeDomainData(this.timeData);
+          this.analyser.getByteFrequencyData(this.freqData);
+          let sumSq = 0;
+          for (let i = 0; i < this.timeData.length; i++) {
+            const v = (this.timeData[i] - 128) / 128;
+            sumSq += v * v;
+          }
+          const rms = Math.min(1, Math.sqrt(sumSq / this.timeData.length) * 3.0 + sylPulse * 0.25);
+          const avg = (a, b) => {
+            let s = 0;
+            for (let i = a; i < b; i++) s += this.freqData[i];
+            return s / ((b - a) * 255);
+          };
+          return { rms, low: avg(1, 10), mid: avg(10, 32), high: avg(32, 72) };
+        }
+        const t = performance.now() * 0.003;
+        const env = Math.min(1, 0.22 + sylPulse * 0.62 + 0.12 * Math.sin(t * 2.1));
+        return { rms: env, low: env * 0.8, mid: env * 0.9, high: env * 0.5 };
+      }
+
+      tick() {
+        if (!this.playing || this.mode === 'audio') return;
+        const now = this.time();
+        if (now >= this.duration) {
+          this.pause();
+          this.offset = this.duration;
+          if (this.onEnded) this.onEnded();
+          return;
+        }
+        if (this.mode !== 'synth' || !this.ctx) return;
+
+        const horizon = now + 0.16 * this.speed;
+        const beatDur = 60 / this.bpm;
+        for (let b = Math.floor(now / beatDur); b <= Math.floor(horizon / beatDur); b++) {
+          if (b < 0 || this.seenBeat.has(b)) continue;
+          const bt = b * beatDur;
+          if (bt < now - 0.02 || bt > this.duration) continue;
+          this.seenBeat.add(b);
+          const w = this.ctx.currentTime + Math.max(0, (bt - now) / this.speed);
+          if (b % 2 === 0) this.kick(w);
+          if (b % 4 === 0) this.rhodesPad(w, Math.floor(b / 4) % 4, (beatDur * 4) / this.speed);
+        }
+
+        if (this.parsed) {
+          let c = 0;
+          for (const ln of this.parsed.lines) {
+            for (const sy of ln.syllables) {
+              const id = `${ln.index}-${c++}`;
+              if (this.seenSyl.has(id)) continue;
+              if (sy.startTime >= now - 0.02 && sy.startTime <= horizon) {
+                this.seenSyl.add(id);
+                const w = this.ctx.currentTime + Math.max(0, (sy.startTime - now) / this.speed);
+                const d = Math.max(0.11, Math.min((sy.endTime - sy.startTime) / this.speed, 1.25));
+                this.vocalBell(w, this.scale[(ln.index * 2 + c) % this.scale.length], d);
+              }
+            }
+          }
+        }
+      }
+
+      kick(w) {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.frequency.setValueAtTime(112, w); o.frequency.exponentialRampToValueAtTime(38, w + 0.12);
+        g.gain.setValueAtTime(0.22, w); g.gain.exponentialRampToValueAtTime(0.001, w + 0.18);
+        o.connect(g); g.connect(this.master); o.start(w); o.stop(w + 0.2);
+      }
+
+      rhodesPad(w, idx, d) {
+        const roots = [130.81, 110.0, 174.61, 196.0];
+        [1, 1.25, 1.5, 1.875].forEach(m => {
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(roots[idx] * m, w);
+          g.gain.setValueAtTime(0.001, w); g.gain.linearRampToValueAtTime(0.04, w + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.001, w + d);
+          o.connect(g); g.connect(this.master); o.start(w); o.stop(w + d + 0.04);
+        });
+      }
+
+      vocalBell(w, f, d) {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, w);
+        g.gain.setValueAtTime(0.001, w); g.gain.linearRampToValueAtTime(0.13, w + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, w + d + 0.06);
+        o.connect(g); g.connect(this.master); o.start(w); o.stop(w + d + 0.08);
+      }
+    }
+
+    /* =========================================================================
+       4. SILKY 60FPS / 120FPS VOICE DUST ENGINE (dt-BASED SMOOTHING)
+       ========================================================================= */
+    const PRESETS = {
+      white:       { base: [255, 255, 255], accent: [255, 255, 255], isLight: false },
+      aqua:        { base: [92, 214, 202],  accent: [167, 243, 208], isLight: false },
+      lilac:       { base: [231, 210, 248], accent: [250, 245, 255], isLight: false },
+      graphite:    { base: [34, 34, 34],    accent: [95, 98, 105],   isLight: true  },
+      'mist-sand': { base: [182, 193, 206], accent: [227, 214, 197], isLight: false },
+      custom:      { base: [56, 189, 248],  accent: [186, 230, 253], isLight: false }
+    };
+
+    const ASCII_RAMP = '.,:;+*esvozck238#@MW';
+
+    function hexToRgb(hex) {
+      const h = hex.replace('#', '');
+      return [
+        parseInt(h.substring(0, 2), 16) || 255,
+        parseInt(h.substring(2, 4), 16) || 255,
+        parseInt(h.substring(4, 6), 16) || 255
+      ];
+    }
+
+    class VoiceDustEngine {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.w = 0;
+        this.h = 0;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        this.smoothEnergy = 0;
+        this.sylRipple = 0;
+        this.colHeights = new Float32Array(96);
+        this.tempHeights = new Float32Array(96);
+        this.particles = [];
+        this.shimmerTick = 0;
+        this.shimmerAccum = 0;
+        this.spawnAccum = 0;
+        this.resize();
+      }
+
+      resize() {
+        const rect = this.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        this.w = rect.width;
+        this.h = rect.height;
+        this.canvas.width = Math.round(rect.width * this.dpr);
+        this.canvas.height = Math.round(rect.height * this.dpr);
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      }
+
+      rgba(c1, c2, mix, alpha) {
+        const r = Math.round(c1[0] + (c2[0] - c1[0]) * mix);
+        const g = Math.round(c1[1] + (c2[1] - c1[1]) * mix);
+        const b = Math.round(c1[2] + (c2[2] - c1[2]) * mix);
+        return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+      }
+
+      spawnParticle(crestX, crestY, target) {
+        const sx = crestX + (Math.random() - 0.5) * 84;
+        const sy = crestY + (Math.random() - 0.5) * 14;
+        const midX = (sx + target.x) * 0.5;
+        const midY = (sy + target.y) * 0.5;
+        const curl = (Math.random() - 0.5) * 110;
+        this.particles.push({
+          sx, sy,
+          c1x: sx + (midX - sx) * 0.4 + curl * 0.5,
+          c1y: sy - 38 - Math.random() * 32,
+          c2x: target.x + curl * 0.35,
+          c2y: midY - 12 + (Math.random() - 0.5) * 28,
+          tx: target.x + (Math.random() - 0.5) * 12,
+          ty: target.y + (Math.random() - 0.5) * 9,
+          age: 0,
+          life: 0.72 + Math.random() * 0.48,
+          size: 1.3 + Math.random() * 1.9,
+          mix: Math.random(),
+          glyph: ASCII_RAMP[3 + Math.floor(Math.random() * (ASCII_RAMP.length - 5))]
+        });
+        if (this.particles.length > 150) this.particles.shift();
+      }
+
+      render(dt, nowSec, variant, presetKey, sample, target, isPlaying, sylBurst) {
+        if (!this.w || !this.h) return;
+        const ctx = this.ctx;
+        const pal = PRESETS[presetKey] || PRESETS.white;
+        ctx.clearRect(0, 0, this.w, this.h);
+
+        // 1. Frame-rate-independent exponential smoothing (fast attack k=14, silky release k=5.5)
+        const targetEnergy = isPlaying ? sample.rms : 0;
+        const k = targetEnergy > this.smoothEnergy ? 14 : 5.5;
+        this.smoothEnergy += (targetEnergy - this.smoothEnergy) * (1 - Math.exp(-k * dt));
+
+        if (sylBurst) this.sylRipple = 1.0;
+        this.sylRipple *= Math.exp(-6.5 * dt);
+
+        // ~14Hz controlled ASCII shimmer cadence
+        this.shimmerAccum += dt;
+        if (this.shimmerAccum >= 1 / 14) {
+          this.shimmerTick++;
+          this.shimmerAccum = 0;
+        }
+
+        // Uniform grid dimensions matching variant
+        const colStep = variant === 'ascii' ? 10 : (variant === 'dot' ? 7.5 : 8);
+        const rowStep = variant === 'ascii' ? 12 : (variant === 'dot' ? 7.5 : 8);
+        const padX = this.w < 520 ? 14 : 28;
+        const cols = Math.min(92, Math.max(24, Math.floor((this.w - padX * 2) / colStep)));
+        const actualColStep = (this.w - padX * 2) / cols;
+        const mountainMaxH = this.h * 0.50;
+        const rows = Math.max(8, Math.floor(mountainMaxH / rowStep));
+        const baseY = this.h - 14;
+
+        // 2. Organic central mountain envelope + 2-3 drifting harmonics + syllable ripple
+        for (let c = 0; c < cols; c++) {
+          const u = (c / (cols - 1)) * 2 - 1; // -1..1
+          const centerHill = Math.exp(-u * u * 3.4);
+          const shoulderL = 0.28 * Math.exp(-Math.pow(u + 0.48, 2) * 9.5);
+          const shoulderR = 0.28 * Math.exp(-Math.pow(u - 0.48, 2) * 9.5);
+          const silhouette = Math.min(1, centerHill + shoulderL + shoulderR);
+
+          const drift =
+            0.5 +
+            0.25 * Math.sin(nowSec * 2.1 + u * 4.2) +
+            0.18 * Math.cos(nowSec * 1.4 - u * 6.5) +
+            0.12 * Math.sin(nowSec * 3.3 + u * 2.4);
+
+          const bandBoost = Math.abs(u) < 0.35 ? sample.low : (Math.abs(u) < 0.7 ? sample.mid : sample.high);
+          const ripple = this.sylRipple * 0.16 * Math.exp(-u * u * 5.0);
+
+          const rawTarget = isPlaying
+            ? Math.max(0.03, silhouette * (0.12 + this.smoothEnergy * 0.72 + bandBoost * 0.22 + drift * 0.14) + ripple)
+            : 0.025; // Calm 1-row idle baseline
+
+          this.tempHeights[c] = Math.min(1, rawTarget);
+        }
+
+        // Gaussian spatial smoothing across neighboring columns
+        let crestX = this.w * 0.5;
+        let crestY = baseY - 18;
+        let maxH = 0;
+        const smoothRate = 1 - Math.exp(-11 * dt);
+
+        for (let c = 0; c < cols; c++) {
+          const l2 = this.tempHeights[Math.max(0, c - 2)];
+          const l1 = this.tempHeights[Math.max(0, c - 1)];
+          const m  = this.tempHeights[c];
+          const r1 = this.tempHeights[Math.min(cols - 1, c + 1)];
+          const r2 = this.tempHeights[Math.min(cols - 1, c + 2)];
+          const spatial = l2 * 0.08 + l1 * 0.22 + m * 0.40 + r1 * 0.22 + r2 * 0.08;
+
+          this.colHeights[c] += (spatial - this.colHeights[c]) * smoothRate;
+          if (this.colHeights[c] > maxH) {
+            maxH = this.colHeights[c];
+            crestX = padX + (c + 0.5) * actualColStep;
+            crestY = baseY - maxH * mountainMaxH;
+          }
+        }
+
+        // 3. Render Uniform Grid by Variant
+        if (variant === 'ascii') {
+          ctx.font = `600 11px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+        }
+
+        for (let c = 0; c < cols; c++) {
+          const hVal = this.colHeights[c];
+          const x = padX + (c + 0.5) * actualColStep;
+          const exactRows = hVal * rows;
+
+          for (let r = 0; r < rows; r++) {
+            // Smooth float cell energy 0..1 (prevents abrupt row popping!)
+            const cellEnergy = Math.max(0, Math.min(1, exactRows - r));
+            if (cellEnergy <= 0.03 && r > 0) break;
+
+            const isIdleBase = !isPlaying && r === 0;
+            const y = baseY - r * rowStep;
+            const vertFade = 1 - (r / rows) * 0.55;
+            const alpha = isIdleBase ? 0.24 : Math.min(0.96, cellEnergy * vertFade * (0.32 + hVal * 0.78));
+            if (alpha <= 0.02) continue;
+
+            const colorMix = Math.min(1, (r / Math.max(1, exactRows)) * 0.85 + 0.15 * Math.sin(c * 0.22 + nowSec));
+            const fill = this.rgba(pal.base, pal.accent, colorMix, alpha);
+
+            if (variant === 'ascii') {
+              const hash = Math.abs(Math.sin(c * 12.9898 + r * 78.233 + this.shimmerTick * 0.61));
+              const idx = Math.min(ASCII_RAMP.length - 1, Math.max(0, Math.floor(cellEnergy * vertFade * (ASCII_RAMP.length - 3) + hash * 2.5)));
+              ctx.fillStyle = fill;
+              ctx.fillText(ASCII_RAMP[idx], x, y);
+            } else if (variant === 'dot') {
+              const rad = isIdleBase ? 1.45 : (1.1 + cellEnergy * vertFade * 2.15);
+              ctx.fillStyle = fill;
+              ctx.beginPath();
+              ctx.arc(x, y, rad, 0, Math.PI * 2);
+              ctx.fill();
+              if (!isIdleBase && cellEnergy > 0.78 && !pal.isLight) {
+                ctx.fillStyle = this.rgba(pal.accent, pal.base, 0.2, alpha * 0.2);
+                ctx.beginPath();
+                ctx.arc(x, y, rad * 2.0, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            } else {
+              // Tile variant
+              const scale = isIdleBase ? 0.75 : (0.55 + cellEnergy * 0.45);
+              const s = 5.4 * scale;
+              ctx.fillStyle = fill;
+              ctx.beginPath();
+              if (ctx.roundRect) ctx.roundRect(x - s / 2, y - s / 2, s, s, 1.5);
+              else ctx.rect(x - s / 2, y - s / 2, s, s);
+              ctx.fill();
+            }
+          }
+        }
+
+        // 4. Curved Upward Syllable-Converging Dust Stream (Cubic Bézier + easeOutCubic)
+        if (isPlaying && target) {
+          const rate = 26 + this.smoothEnergy * 48 + (sylBurst ? 180 : 0);
+          this.spawnAccum += dt * rate;
+          while (this.spawnAccum >= 1) {
+            this.spawnParticle(crestX, crestY, target);
+            this.spawnAccum -= 1;
+          }
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.age += dt;
+          if (p.age >= p.life) {
+            this.particles.splice(i, 1);
+            continue;
+          }
+          const rawT = p.age / p.life;
+          const t = 1 - Math.pow(1 - rawT, 3); // easeOutCubic
+          const inv = 1 - t;
+
+          const px = inv * inv * inv * p.sx + 3 * inv * inv * t * p.c1x + 3 * inv * t * t * p.c2x + t * t * t * p.tx;
+          const py = inv * inv * inv * p.sy + 3 * inv * inv * t * p.c1y + 3 * inv * t * t * p.c2y + t * t * t * p.ty;
+
+          // Fade in, shimmer on arrival (> 0.82), dissolve seamlessly
+          let alpha = Math.sin(rawT * Math.PI) * 0.9;
+          if (rawT > 0.82) alpha *= (1 - (rawT - 0.82) / 0.18);
+
+          ctx.fillStyle = this.rgba(pal.base, pal.accent, p.mix, Math.max(0, alpha));
+          if (variant === 'ascii') {
+            ctx.font = `500 10px "JetBrains Mono", monospace`;
+            ctx.fillText(p.glyph, px, py);
+          } else if (variant === 'dot') {
+            ctx.beginPath();
+            ctx.arc(px, py, p.size * (0.65 + t * 0.4), 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const s = p.size * 1.45;
+            ctx.fillRect(px - s / 2, py - s / 2, s, s);
+          }
+        }
+      }
+    }
+
+    /* =========================================================================
+       5. APP STATE, TRACKS & HELPERS
+       ========================================================================= */
+    const htmlAudio = document.getElementById('htmlAudio');
+    const audioEngine = new AudioEngine(htmlAudio);
+    const dustEngine = new VoiceDustEngine(document.getElementById('dustCanvas'));
+
+    const tracks = [
+      { id: 'd1', type: 'synth', title: 'Voice Dust — Remind Me', artist: 'LRC Flow Rhodes', bpm: 98, duration: 26.8, art: null, rawLrc: DEMO_REMIND_ME, parsed: parseA2LRC(DEMO_REMIND_ME) },
+      { id: 'd2', type: 'synth', title: 'Midnight Frequency', artist: 'OLED Synthwave', bpm: 106, duration: 19.8, art: null, scale: [220, 261.63, 293.66, 329.63, 392, 440], rawLrc: DEMO_MIDNIGHT, parsed: parseA2LRC(DEMO_MIDNIGHT) },
+      { id: 'd3', type: 'synth', title: 'Starlight Silhouette', artist: 'Lo-Fi Electric Piano', bpm: 84, duration: 17.8, art: null, scale: [246.94, 293.66, 329.63, 369.99, 440, 493.88], rawLrc: DEMO_STARLIGHT, parsed: parseA2LRC(DEMO_STARLIGHT) }
+    ];
+
+    const speeds = [0.5, 0.75, 1, 1.25];
+    const state = {
+      trackIdx: 0,
+      stage: 'dust',        // 'dust' | 'flow'
+      variant: 'ascii',     // 'ascii' | 'dot' | 'tile'
+      preset: 'white',
+      dustTextMode: 'reveal', // 'reveal' | 'guide'
+      speedIdx: 2,
+      offsetMs: 0,
+      activeLineIdx: -1,
+      activeSylKey: '',
+      dustCache: [],
+      flowCache: [],
+      userScrolling: false,
+      lastFrameTime: performance.now()
+    };
+
+    function curTrack() { return tracks[state.trackIdx]; }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    /* =========================================================================
+       6. RENDERING TRACKS, DUST LINE & FLOW STAGE
+       ========================================================================= */
+    function buildWordDom(line, container) {
+      container.innerHTML = '';
+      const cache = [];
+      line.words.forEach((wordSyls, wIdx) => {
+        const wSpan = document.createElement('span');
+        wSpan.className = 'lrc-word';
+        const syls = [];
+        wordSyls.forEach(s => {
+          const sSpan = document.createElement('span');
+          sSpan.className = 'lrc-syl';
+          sSpan.textContent = s.text;
+          wSpan.appendChild(sSpan);
+          syls.push({ el: sSpan, start: s.startTime, end: s.endTime });
+        });
+        container.appendChild(wSpan);
+        if (wIdx < line.words.length - 1) container.appendChild(document.createTextNode(' '));
+        cache.push({ el: wSpan, syls });
+      });
+      return cache;
+    }
+
+    function renderDustLine(lineIdx) {
+      const t = curTrack();
+      const lines = t.parsed.lines;
+      const activeEl = document.getElementById('dustActiveLine');
+      const nextEl = document.getElementById('dustNextPreview');
+      if (!lines.length) {
+        activeEl.textContent = 'Upload or paste an A2 Enhanced .lrc file to begin.';
+        nextEl.textContent = '';
+        state.dustCache = [];
+        return;
+      }
+      const idx = lineIdx >= 0 ? lineIdx : 0;
+      state.dustCache = buildWordDom(lines[idx], activeEl);
+      const nxt = lines[idx + 1];
+      nextEl.textContent = nxt ? `next · ${nxt.plainText}` : '';
+    }
+
+    function renderFlowPanels(track) {
+      // Synced
+      const scrollEl = document.getElementById('flowScroll');
+      scrollEl.innerHTML = '';
+      state.flowCache = [];
+      track.parsed.lines.forEach(line => {
+        const el = document.createElement('div');
+        el.className = 'flow-line';
+        const words = buildWordDom(line, el);
+        el.addEventListener('click', () => {
+          state.userScrolling = false;
+          document.getElementById('btnResync').classList.remove('show');
+          audioEngine.seek(line.startTime);
+          if (!audioEngine.playing) togglePlay();
+        });
+        scrollEl.appendChild(el);
+        state.flowCache.push({ el, start: line.startTime, end: line.endTime, words });
+      });
+
+      // Static
+      document.getElementById('flowStaticPanel').textContent =
+        track.parsed.lines.map(l => l.plainText).join('\n') || 'No lyrics loaded.';
+
+      // A2 Raw
+      document.getElementById('rawEditor').value = track.rawLrc || '';
+    }
+
+    function renderTracksList() {
+      const list = document.getElementById('tracksList');
+      list.innerHTML = '';
+      tracks.forEach((tr, idx) => {
+        const item = document.createElement('div');
+        item.className = 'track-item' + (idx === state.trackIdx ? ' active' : '');
+        item.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            ${tr.art ? `<img src="${tr.art}" class="track-art-thumb" alt="" />` : `<div class="track-art-thumb">♪</div>`}
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tr.title}</div>
+              <div style="font-size:11px;color:var(--ui-muted);">${tr.artist || (tr.type === 'timer' ? 'LRC Virtual Clock' : 'Custom Audio')} · ${fmtTime(tr.duration)}</div>
+            </div>
+          </div>
+          ${idx >= 3 ? `<button class="pill-btn icon-sq" data-del="${idx}" title="Remove">✕</button>` : ''}
+        `;
+        item.addEventListener('click', e => {
+          if (e.target.closest('[data-del]')) {
+            tracks.splice(idx, 1);
+            if (state.trackIdx >= tracks.length) state.trackIdx = 0;
+            loadTrack(state.trackIdx, false);
+            renderTracksList();
+            return;
+          }
+          loadTrack(idx, true);
+          document.getElementById('tracksModal').classList.remove('open');
+        });
+        list.appendChild(item);
+      });
+    }
+
+    function loadTrack(index, autoPlay = false) {
+      if (index < 0 || index >= tracks.length) return;
+      state.trackIdx = index;
+      state.activeLineIdx = -1;
+      state.activeSylKey = '';
+      state.userScrolling = false;
+      document.getElementById('btnResync').classList.remove('show');
+
+      const t = curTrack();
+      audioEngine.load(t.type, t.parsed, t.duration, t.bpm || 96, t.scale || null, t.audioUrl || null);
+      audioEngine.setSpeed(speeds[state.speedIdx]);
+
+      if (t.type === 'audio') {
+        htmlAudio.onloadedmetadata = () => {
+          t.duration = htmlAudio.duration;
+          document.getElementById('dustTimeTotal').textContent = fmtTime(t.duration);
+          document.getElementById('flowTimeTotal').textContent = fmtTime(t.duration);
+        };
+      }
+
+      document.getElementById('dustTrackTitle').textContent = t.title;
+      document.getElementById('flowTrackMeta').textContent = `${t.title}${t.artist ? ' · ' + t.artist : ''}`;
+      document.getElementById('dustTimeTotal').textContent = fmtTime(t.duration);
+      document.getElementById('flowTimeTotal').textContent = fmtTime(t.duration);
+
+      renderDustLine(0);
+      renderFlowPanels(t);
+      renderTracksList();
+      updatePlayButtons();
+
+      if (autoPlay) togglePlay();
+    }
+
+    function togglePlay() {
+      if (audioEngine.playing) audioEngine.pause();
+      else audioEngine.play();
+      updatePlayButtons();
+    }
+
+    function updatePlayButtons() {
+      const p = audioEngine.playing;
+      document.body.classList.toggle('is-playing', p);
+      document.getElementById('cardSvgPlay').style.display = p ? 'none' : 'block';
+      document.getElementById('cardSvgStop').style.display = p ? 'block' : 'none';
+      document.getElementById('flowSvgPlay').style.display = p ? 'none' : 'block';
+      document.getElementById('flowSvgPause').style.display = p ? 'block' : 'none';
+    }
+
+    audioEngine.onEnded = () => updatePlayButtons();
+    htmlAudio.addEventListener('ended', () => { audioEngine.playing = false; updatePlayButtons(); });
+
+    /* =========================================================================
+       7. 60FPS MASTER SYNC LOOP (ANALYSER STRICTLY GATED TO VOICE DUST STAGE)
+       ========================================================================= */
+    function masterLoop(nowMs) {
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - state.lastFrameTime) / 1000));
+      state.lastFrameTime = nowMs;
+
+      const now = audioEngine.time();
+      const dur = audioEngine.getDuration();
+      const pct = Math.max(0, Math.min(1, now / dur)) * 100;
+      const fmt = fmtTime(now);
+
+      document.getElementById('cardTime').textContent = fmt;
+      document.getElementById('dustTimeCurr').textContent = fmt;
+      document.getElementById('flowTimeCurr').textContent = fmt;
+      document.getElementById('dustScrubFill').style.width = pct.toFixed(2) + '%';
+      document.getElementById('flowScrubFill').style.width = pct.toFixed(2) + '%';
+
+      const track = curTrack();
+      const lines = track.parsed.lines;
+      const t = now + ((track.parsed.meta.offsetMs || 0) + state.offsetMs) / 1000;
+
+      let activeIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i];
+        const nxt = lines[i + 1] ? lines[i + 1].startTime : Infinity;
+        if (t >= ln.startTime && t < Math.max(ln.endTime + 0.16, nxt)) activeIdx = i;
+      }
+
+      if (activeIdx !== state.activeLineIdx) {
+        state.activeLineIdx = activeIdx;
+        if (activeIdx !== -1) {
+          renderDustLine(activeIdx);
+          if (state.stage === 'flow' && !state.userScrolling) {
+            scrollToActiveFlowLine(activeIdx);
+          }
+        }
+      }
+
+      // STAGE 1: VOICE DUST (AnalyserNode + 60fps Canvas ONLY active here)
+      if (state.stage === 'dust') {
+        let targetCoord = null;
+        let sylPulse = 0;
+        let sylBurst = false;
+
+        if (activeIdx !== -1 && state.dustCache.length) {
+          const cardRect = document.getElementById('dustCard').getBoundingClientRect();
+          let activeEl = null, activeProg = 0;
+
+          state.dustCache.forEach((w, wIdx) => {
+            w.syls.forEach((s, sIdx) => {
+              if (t >= s.end) {
+                s.el.classList.add('is-done');
+                s.el.classList.remove('is-active');
+                s.el.style.setProperty('--p', '100%');
+              } else if (t >= s.start) {
+                const p = Math.min(1, Math.max(0, (t - s.start) / Math.max(0.02, s.end - s.start)));
+                s.el.classList.add('is-active');
+                s.el.classList.remove('is-done');
+                s.el.style.setProperty('--p', (p * 100).toFixed(1) + '%');
+                s.el.style.setProperty('--syl-alpha', (0.08 + p * 0.92).toFixed(3));
+                s.el.style.setProperty('--syl-blur', ((1 - p) * 1.5).toFixed(2) + 'px');
+                activeEl = s.el;
+                activeProg = p;
+                sylPulse = Math.max(sylPulse, 1 - p * 0.5);
+
+                const key = `${activeIdx}-${wIdx}-${sIdx}`;
+                if (key !== state.activeSylKey) {
+                  state.activeSylKey = key;
+                  sylBurst = true;
+                }
+              } else {
+                s.el.classList.remove('is-done', 'is-active');
+                s.el.style.setProperty('--p', '0%');
+              }
+            });
+          });
+
+          if (activeEl && cardRect.width > 0) {
+            const r = activeEl.getBoundingClientRect();
+            targetCoord = {
+              x: (r.left - cardRect.left) + r.width * (0.15 + activeProg * 0.85),
+              y: (r.top - cardRect.top) + r.height * 0.52
+            };
+          }
+        }
+
+        const sample = audioEngine.sampleDustEnergy(sylPulse);
+        dustEngine.render(dt, nowMs * 0.001, state.variant, state.preset, sample, targetCoord, audioEngine.playing, sylBurst);
+      }
+
+      // STAGE 2: FLOW (Pure OLED A2 Karaoke — ZERO AnalyserNode, ZERO Canvas)
+      if (state.stage === 'flow') {
+        state.flowCache.forEach((ln, i) => {
+          if (i === activeIdx) {
+            ln.el.classList.add('is-active');
+            ln.words.forEach(w => {
+              w.syls.forEach(s => {
+                let p = 0;
+                if (t >= s.end) p = 100;
+                else if (t > s.start) p = Math.min(100, ((t - s.start) / Math.max(0.02, s.end - s.start)) * 100);
+                s.el.style.setProperty('--p', p.toFixed(1) + '%');
+              });
+            });
+          } else if (ln.el.classList.contains('is-active')) {
+            ln.el.classList.remove('is-active');
+            ln.words.forEach(w => w.syls.forEach(s => s.el.style.setProperty('--p', '0%')));
+          }
+        });
+      }
+
+      requestAnimationFrame(masterLoop);
+    }
+
+    function scrollToActiveFlowLine(idx) {
+      const fScroll = document.getElementById('flowScroll');
+      const ln = state.flowCache[idx];
+      if (!ln) return;
+      const top = ln.el.offsetTop - fScroll.clientHeight * 0.36 + ln.el.clientHeight / 2;
+      fScroll.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+
+    /* =========================================================================
+       8. INTERACTIONS, DRAWERS, UPLOAD & SHORTCUTS
+       ========================================================================= */
+    // Stage Switcher
+    function setStage(stage) {
+      state.stage = stage;
+      document.documentElement.setAttribute('data-stage', stage);
+      document.querySelectorAll('.stage-btn').forEach(b => b.classList.toggle('active', b.dataset.stage === stage));
+      if (stage === 'dust') requestAnimationFrame(() => dustEngine.resize());
+      else if (state.activeLineIdx >= 0) requestAnimationFrame(() => scrollToActiveFlowLine(state.activeLineIdx));
+    }
+    document.querySelectorAll('.stage-btn').forEach(b => b.addEventListener('click', () => setStage(b.dataset.stage)));
+
+    // Voice Dust Variant Switcher
+    function setVariant(v) {
+      state.variant = v;
+      document.documentElement.setAttribute('data-variant', v);
+      document.querySelectorAll('.variant-btn').forEach(b => b.classList.toggle('active', b.dataset.variant === v));
+    }
+    document.querySelectorAll('.variant-btn').forEach(b => b.addEventListener('click', () => setVariant(b.dataset.variant)));
+
+    // Dust Reveal / Line Guide Toggle
+    document.getElementById('btnDustTextMode').addEventListener('click', e => {
+      state.dustTextMode = state.dustTextMode === 'reveal' ? 'guide' : 'reveal';
+      const el = document.getElementById('dustActiveLine');
+      el.classList.toggle('style-reveal', state.dustTextMode === 'reveal');
+      el.classList.toggle('style-guide', state.dustTextMode === 'guide');
+      e.currentTarget.textContent = state.dustTextMode === 'reveal' ? 'Dust Reveal' : 'Line Guide';
+    });
+
+    // Color Swatches
+    function setPreset(key) {
+      state.preset = key;
+      document.documentElement.setAttribute('data-preset', key);
+      document.querySelectorAll('.swatch-item').forEach(s => s.classList.toggle('active', s.dataset.preset === key));
+    }
+    document.querySelectorAll('.swatch-item[data-preset]').forEach(sw => {
+      if (sw.dataset.preset === 'custom') return;
+      sw.addEventListener('click', () => setPreset(sw.dataset.preset));
+    });
+    document.getElementById('customColorInput').addEventListener('input', e => {
+      const hex = e.target.value;
+      const rgb = hexToRgb(hex);
+      PRESETS.custom = { base: rgb, accent: rgb, isLight: false };
+      document.getElementById('customSwatchDot').style.background = hex;
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--base-color', hex);
+      document.documentElement.style.setProperty('--dot-indicator', hex);
+      setPreset('custom');
+    });
+
+    // Play / Prev / Next
+    document.getElementById('btnCardPlay').addEventListener('click', togglePlay);
+    document.getElementById('btnFlowPlay').addEventListener('click', togglePlay);
+    function switchTrack(delta) {
+      loadTrack((state.trackIdx + delta + tracks.length) % tracks.length, audioEngine.playing);
+    }
+    document.getElementById('btnDustPrev').addEventListener('click', () => switchTrack(-1));
+    document.getElementById('btnDustNext').addEventListener('click', () => switchTrack(1));
+    document.getElementById('btnFlowPrev').addEventListener('click', () => switchTrack(-1));
+    document.getElementById('btnFlowNext').addEventListener('click', () => switchTrack(1));
+
+    // Scrubbing for both bars
+    function bindScrub(el) {
+      let down = false;
+      const seekAt = x => {
+        const r = el.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (x - r.left) / r.width));
+        audioEngine.seek(ratio * audioEngine.getDuration());
+      };
+      el.addEventListener('pointerdown', e => { down = true; el.setPointerCapture(e.pointerId); seekAt(e.clientX); });
+      el.addEventListener('pointermove', e => { if (down) seekAt(e.clientX); });
+      el.addEventListener('pointerup', () => { down = false; });
+    }
+    bindScrub(document.getElementById('dustScrub'));
+    bindScrub(document.getElementById('flowScrub'));
+
+    // Speed, Sync Offset, Volume
+    document.getElementById('btnDustSpeed').addEventListener('click', e => {
+      state.speedIdx = (state.speedIdx + 1) % speeds.length;
+      const s = speeds[state.speedIdx];
+      e.currentTarget.textContent = s + 'x';
+      audioEngine.setSpeed(s);
+    });
+    function adjustOffset(d) {
+      state.offsetMs = Math.max(-1000, Math.min(1000, state.offsetMs + d));
+      document.getElementById('lblOffset').textContent = (state.offsetMs > 0 ? '+' : '') + state.offsetMs + 'ms';
+    }
+    document.getElementById('btnOffMinus').addEventListener('click', () => adjustOffset(-50));
+    document.getElementById('btnOffPlus').addEventListener('click', () => adjustOffset(50));
+    document.getElementById('volSlider').addEventListener('input', e => audioEngine.setVolume(parseFloat(e.target.value)));
+
+    // Flow Sub-tabs & Manual Scroll Pause
+    document.querySelectorAll('.subtab-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        document.getElementById('flowViewport').setAttribute('data-sub', b.dataset.sub);
+        document.querySelectorAll('.subtab-btn').forEach(x => x.classList.toggle('active', x === b));
+      });
+    });
+
+    const flowScroll = document.getElementById('flowScroll');
+    flowScroll.addEventListener('wheel', () => {
+      if (audioEngine.playing) {
+        state.userScrolling = true;
+        document.getElementById('btnResync').classList.add('show');
+      }
+    }, { passive: true });
+    flowScroll.addEventListener('touchmove', () => {
+      if (audioEngine.playing) {
+        state.userScrolling = true;
+        document.getElementById('btnResync').classList.add('show');
+      }
+    }, { passive: true });
+    document.getElementById('btnResync').addEventListener('click', () => {
+      state.userScrolling = false;
+      document.getElementById('btnResync').classList.remove('show');
+      if (state.activeLineIdx >= 0) scrollToActiveFlowLine(state.activeLineIdx);
+    });
+
+    // A2 Raw Apply & Download
+    document.getElementById('btnApplyRaw').addEventListener('click', () => {
+      const raw = document.getElementById('rawEditor').value;
+      const t = curTrack();
+      t.rawLrc = raw;
+      t.parsed = parseA2LRC(raw);
+      if (t.type === 'timer') t.duration = t.parsed.maxEnd;
+      renderDustLine(0);
+      renderFlowPanels(t);
+      document.querySelector('.subtab-btn[data-sub="synced"]').click();
+      showToast('A2 LRC updated');
+    });
+    document.getElementById('btnDownloadLrc').addEventListener('click', () => {
+      const blob = new Blob([document.getElementById('rawEditor').value], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (curTrack().title || 'lyrics') + '.lrc';
+      a.click();
+    });
+
+    // Modals & Drawers
+    const openModal = id => document.getElementById(id).classList.add('open');
+    const closeAllModals = () => document.querySelectorAll('.backdrop').forEach(b => b.classList.remove('open'));
+    document.getElementById('btnOpenTracks').addEventListener('click', () => { renderTracksList(); openModal('tracksModal'); });
+    document.getElementById('btnOpenUpload').addEventListener('click', () => openModal('uploadModal'));
+    document.getElementById('btnOpenStyle').addEventListener('click', () => openModal('styleModal'));
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeAllModals));
+    document.querySelectorAll('.backdrop').forEach(b => b.addEventListener('click', e => { if (e.target === b) closeAllModals(); }));
+
+    // Style Drawer Controls
+    document.getElementById('fontSelect').addEventListener('change', e => {
+      document.documentElement.style.setProperty('--lyric-font-dust', e.target.value);
+      document.documentElement.style.setProperty('--lyric-font-flow', e.target.value);
+    });
+    document.getElementById('customFontInput').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const name = 'CustomLrcFont_' + Date.now();
+        const face = new FontFace(name, await f.arrayBuffer());
+        await face.load();
+        document.fonts.add(face);
+        const sel = document.getElementById('fontSelect');
+        const opt = new Option(f.name, `'${name}', sans-serif`);
+        sel.add(opt); sel.value = opt.value;
+        document.documentElement.style.setProperty('--lyric-font-dust', opt.value);
+        document.documentElement.style.setProperty('--lyric-font-flow', opt.value);
+        showToast('Custom font applied');
+      } catch (err) { showToast('Invalid font file'); }
+    });
+    document.getElementById('fontSizeRange').addEventListener('input', e => {
+      document.getElementById('lblFontSize').textContent = e.target.value + 'px';
+      document.documentElement.style.setProperty('--flow-size', e.target.value + 'px');
+    });
+    document.querySelectorAll('[data-anim-pick]').forEach(b => {
+      b.addEventListener('click', () => {
+        document.documentElement.setAttribute('data-anim', b.dataset.animPick);
+        document.querySelectorAll('[data-anim-pick]').forEach(x => x.classList.toggle('active', x === b));
+      });
+    });
+    document.getElementById('btnToggleBlur').addEventListener('click', e => {
+      const on = document.body.classList.toggle('depth-blur');
+      e.currentTarget.textContent = on ? 'On' : 'Off';
+      e.currentTarget.classList.toggle('active', on);
+    });
+
+    // Zen Fullscreen
+    function setZen(on) {
+      document.body.classList.toggle('zen-mode', on);
+      requestAnimationFrame(() => dustEngine.resize());
+    }
+    document.getElementById('btnZen').addEventListener('click', () => setZen(true));
+    document.getElementById('btnExitZen').addEventListener('click', () => setZen(false));
+
+    // Upload Form & Drag-and-Drop
+    document.getElementById('upLrcFile').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      document.getElementById('upLrcText').value = await f.text();
+    });
+    document.getElementById('uploadForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const audioFile = document.getElementById('upAudio').files[0];
+      const artFile = document.getElementById('upArt').files[0];
+      const lrcText = document.getElementById('upLrcText').value.trim();
+      if (!audioFile && !lrcText) { showToast('Attach audio or paste A2 LRC'); return; }
+      const parsed = parseA2LRC(lrcText);
+      const title = document.getElementById('upTitle').value.trim()
+        || parsed.meta.title
+        || (audioFile ? audioFile.name.replace(/\.[^/.]+$/, '') : 'Custom A2 LRC');
+
+      tracks.push({
+        id: 'u-' + Date.now(),
+        type: audioFile ? 'audio' : 'timer',
+        title,
+        artist: parsed.meta.artist || (audioFile ? 'Uploaded Audio' : 'LRC Virtual Clock'),
+        duration: parsed.maxEnd,
+        art: artFile ? URL.createObjectURL(artFile) : null,
+        audioUrl: audioFile ? URL.createObjectURL(audioFile) : null,
+        rawLrc: lrcText,
+        parsed
+      });
+      document.getElementById('uploadForm').reset();
+      closeAllModals();
+      loadTrack(tracks.length - 1, true);
+      showToast(`Loaded "${title}"`);
+    });
+
+    const dropOverlay = document.getElementById('dropOverlay');
+    window.addEventListener('dragover', e => { e.preventDefault(); dropOverlay.classList.add('show'); });
+    window.addEventListener('dragleave', e => { if (e.relatedTarget === null) dropOverlay.classList.remove('show'); });
+    window.addEventListener('drop', async e => {
+      e.preventDefault();
+      dropOverlay.classList.remove('show');
+      const files = Array.from(e.dataTransfer.files || []);
+      let audioFile = null, lrcText = '';
+      for (const f of files) {
+        if (f.type.startsWith('audio/')) audioFile = f;
+        else if (/\.(lrc|txt)$/i.test(f.name)) lrcText = await f.text();
+      }
+      if (!audioFile && !lrcText) return;
+      if (lrcText && !audioFile) {
+        const t = curTrack();
+        t.rawLrc = lrcText;
+        t.parsed = parseA2LRC(lrcText);
+        renderDustLine(0); renderFlowPanels(t);
+        showToast('A2 LRC applied to current track');
+      } else {
+        const parsed = parseA2LRC(lrcText || curTrack().rawLrc);
+        tracks.push({
+          id: 'd-' + Date.now(),
+          type: 'audio',
+          title: parsed.meta.title || audioFile.name.replace(/\.[^/.]+$/, ''),
+          artist: parsed.meta.artist || 'Dropped Audio',
+          duration: parsed.maxEnd,
+          art: null,
+          audioUrl: URL.createObjectURL(audioFile),
+          rawLrc: lrcText || curTrack().rawLrc,
+          parsed
+        });
+        loadTrack(tracks.length - 1, true);
+        showToast('Dropped track loaded');
+      }
+    });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', e => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+      else if (e.code === 'ArrowLeft') audioEngine.seek(audioEngine.time() - 3);
+      else if (e.code === 'ArrowRight') audioEngine.seek(audioEngine.time() + 3);
+      else if (e.key === '1') setVariant('ascii');
+      else if (e.key === '2') setVariant('dot');
+      else if (e.key === '3') setVariant('tile');
+      else if (e.key.toLowerCase() === 'm') setStage(state.stage === 'dust' ? 'flow' : 'dust');
+      else if (e.key.toLowerCase() === 'f') setZen(!document.body.classList.contains('zen-mode'));
+      else if (e.code === 'Escape') { setZen(false); closeAllModals(); }
+    });
+
+    window.addEventListener('resize', () => dustEngine.resize());
+
+    /* =========================================================================
+       9. BOOTSTRAP
+       ========================================================================= */
+    window.onload = function () {
+      loadTrack(0, false);
+      dustEngine.resize();
+      state.lastFrameTime = performance.now();
+      requestAnimationFrame(masterLoop);
+    };
+  </script>
+</body>
+</html>
