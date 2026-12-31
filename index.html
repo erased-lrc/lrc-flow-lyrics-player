@@ -46,8 +46,8 @@
       --lyric-font-dust: 'JetBrains Mono', 'IBM Plex Mono', monospace;
       --lyric-font-flow: 'Inter', system-ui, -apple-system, sans-serif;
       --flow-size: 30px;
-      --flow-inactive: rgba(255, 255, 255, 0.24);
-      --flow-active-base: rgba(255, 255, 255, 0.46);
+      --flow-inactive: rgba(255, 255, 255, 0.22);
+      --flow-active-base: rgba(255, 255, 255, 0.34);
 
       --anim-dur: 0.38s;
       --spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -1052,17 +1052,39 @@
       transform: scale(1.02);
       filter: blur(0px);
     }
-    .flow-line.is-active .lrc-syl {
+    .flow-line .lrc-syl {
+      display: inline-block;
+      vertical-align: baseline;
+      transform-origin: center 70%;
+      transform: translate3d(0, 0, 0) scale(1);
+      transition: transform 0.24s var(--spring), filter 0.24s ease, color 0.16s ease;
+    }
+    .flow-line.is-active .lrc-syl.is-done {
+      color: var(--accent);
+      background-image: none;
+      -webkit-background-clip: border-box;
+      background-clip: border-box;
+      filter: none;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    .flow-line.is-active .lrc-syl.is-active {
       background-image: linear-gradient(
         90deg,
+        var(--accent) calc(var(--p, 0%) - 2%),
         var(--accent) var(--p, 0%),
-        var(--flow-active-base) var(--p, 0%)
+        var(--flow-active-base) calc(var(--p, 0%) + 6%)
       );
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
       -webkit-box-decoration-break: clone;
       box-decoration-break: clone;
+      transform: translate3d(0, -1px, 0) scale(1.05);
+      filter: drop-shadow(0 0 8px var(--accent-glow));
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-line .lrc-syl { transition: none; }
+      .flow-line.is-active .lrc-syl.is-active { transform: none; }
     }
 
     /* Floating "Sync to Active" Pill when user scrolls manually */
@@ -3594,19 +3616,29 @@
             ln.el.classList.add('is-active');
             ln.words.forEach(w => {
               w.syls.forEach(s => {
-                let p = 0;
-                if (t >= s.end) p = 100;
-                else if (t >= s.start) {
-                  p = (state.karaokeStepMode === 'step' && s.kType === 'k')
+                if (t >= s.end) {
+                  s.el.classList.add('is-done');
+                  s.el.classList.remove('is-active');
+                  s.el.style.setProperty('--p', '100%');
+                } else if (t >= s.start) {
+                  const p = (state.karaokeStepMode === 'step' && s.kType === 'k')
                     ? 100
                     : Math.min(100, ((t - s.start) / Math.max(0.02, s.end - s.start)) * 100);
+                  s.el.classList.add('is-active');
+                  s.el.classList.remove('is-done');
+                  s.el.style.setProperty('--p', p.toFixed(1) + '%');
+                } else {
+                  s.el.classList.remove('is-done', 'is-active');
+                  s.el.style.setProperty('--p', '0%');
                 }
-                s.el.style.setProperty('--p', p.toFixed(1) + '%');
               });
             });
           } else if (ln.el.classList.contains('is-active')) {
             ln.el.classList.remove('is-active');
-            ln.words.forEach(w => w.syls.forEach(s => s.el.style.setProperty('--p', '0%')));
+            ln.words.forEach(w => w.syls.forEach(s => {
+              s.el.classList.remove('is-done', 'is-active');
+              s.el.style.setProperty('--p', '0%');
+            }));
           }
         });
       }
