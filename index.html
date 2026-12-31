@@ -368,7 +368,7 @@
       border: 1px solid var(--card-border);
       overflow: hidden;
       transition: background-color 0.35s ease, border-color 0.35s ease;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.045), 0 24px 70px rgba(0, 0, 0, 0.72);
     }
     @media (max-width: 600px) {
       .dust-card { height: 308px; border-radius: 22px; }
@@ -406,7 +406,7 @@
       font-size: clamp(18px, 3vw, 24px);
       font-weight: 400;
       line-height: 1.54;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.025em;
       color: var(--card-text);
       min-height: 1.54em;
       transition: color 0.3s ease;
@@ -424,21 +424,26 @@
       padding: 0;
     }
 
-    /* Sub-mode 1: Dust Reveal (faithful to Voice Dust) */
+    /* Sub-mode 1: Dust Reveal (zero-lag feathered horizontal reveal matching Voice Dust) */
     #dustActiveLine.style-reveal .lrc-syl {
       opacity: 0;
-      filter: blur(1.5px);
-      transition: opacity 0.16s ease, filter 0.16s ease;
+    }
+    #dustActiveLine.style-reveal.is-waiting .lrc-syl {
+      opacity: 0.34;
     }
     #dustActiveLine.style-reveal .lrc-syl.is-done {
       opacity: 1;
-      filter: blur(0px);
       color: var(--card-text);
+      -webkit-mask-image: none;
+      mask-image: none;
     }
     #dustActiveLine.style-reveal .lrc-syl.is-active {
-      opacity: var(--syl-alpha, 0.12);
-      filter: blur(var(--syl-blur, 1.2px));
+      opacity: 1;
       color: var(--card-text);
+      -webkit-mask-image: linear-gradient(90deg, #000 var(--m0, 0%), transparent var(--m1, 0%));
+      mask-image: linear-gradient(90deg, #000 var(--m0, 0%), transparent var(--m1, 0%));
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
     }
 
     /* Sub-mode 2: Line Guide (PRD Karaoke Sweep) */
@@ -1560,12 +1565,14 @@
         this.master = null;
         this.analyser = null;
         this.mediaSrc = null;
-        this.freqData = new Uint8Array(128);
-        this.timeData = new Uint8Array(128);
+        this.floatData = new Float32Array(1024);
+        this.byteData = new Uint8Array(1024);
 
         this.mode = 'synth'; // 'synth' | 'audio' | 'timer'
         this.playing = false;
         this.startPerf = 0;
+        this.ctxStart = 0;
+        this.ctxReady = false;
         this.offset = 0;
         this.speed = 1.0;
         this.volume = 0.85;
@@ -1576,6 +1583,8 @@
         this.timer = null;
         this.seenSyl = new Set();
         this.seenBeat = new Set();
+        this.level = 0;
+        this.accent = 0;
         this.onEnded = null;
       }
 
@@ -1585,14 +1594,15 @@
           this.master = this.ctx.createGain();
           this.master.gain.value = this.volume;
           this.analyser = this.ctx.createAnalyser();
-          this.analyser.fftSize = 256;
-          this.analyser.smoothingTimeConstant = 0.82;
+          this.analyser.fftSize = 1024;
+          this.analyser.smoothingTimeConstant = 0.2;
           this.master.connect(this.analyser);
           this.analyser.connect(this.ctx.destination);
-          this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-          this.timeData = new Uint8Array(this.analyser.frequencyBinCount);
+          this.floatData = new Float32Array(this.analyser.fftSize);
+          this.byteData = new Uint8Array(this.analyser.fftSize);
         }
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (this.ctx.state === 'suspended') return this.ctx.resume();
+        return Promise.resolve();
       }
 
       connectHtmlAudio() {
@@ -1636,14 +1646,22 @@
         if (this.playing && this.mode !== 'audio') {
           this.offset = cur;
           this.startPerf = performance.now();
+          this.ctxStart = this.ctx ? this.ctx.currentTime : 0;
           this.seenSyl.clear();
           this.seenBeat.clear();
+          this.tick();
         }
       }
 
       time() {
         if (this.mode === 'audio') return this.audioEl.currentTime || 0;
         if (!this.playing) return this.offset;
+        if (this.mode === 'synth') {
+          if (!this.ctxReady) return this.offset;
+          if (this.ctx && this.ctx.state === 'running' && !this.ctxFallback) {
+            return Math.min(this.duration, this.offset + Math.max(0, this.ctx.currentTime - this.ctxStart) * this.speed);
+          }
+        }
         return Math.min(this.duration, this.offset + ((performance.now() - this.startPerf) / 1000) * this.speed);
       }
 
@@ -1659,14 +1677,50 @@
           this.playing = true;
           return;
         }
-        if (this.mode === 'synth') this.ensureCtx();
         if (this.offset >= this.duration - 0.05) this.offset = 0;
         this.playing = true;
-        this.startPerf = performance.now();
+        this.ctxFallback = false;
         this.seenSyl.clear();
         this.seenBeat.clear();
-        this.tick();
-        this.timer = setInterval(() => this.tick(), 40);
+        this.startPerf = performance.now();
+
+        if (this.mode === 'synth') {
+          const p = this.ensureCtx();
+          if (this.ctx.state === 'running') {
+            this.ctxStart = this.ctx.currentTime;
+            this.ctxReady = true;
+            this.tick();
+          } else {
+            this.ctxReady = false;
+            const fbTimer = setTimeout(() => {
+              if (this.playing && this.mode === 'synth' && !this.ctxReady) {
+                this.ctxFallback = true;
+                this.ctxReady = true;
+                this.startPerf = performance.now();
+              }
+            }, 180);
+            p.then(() => {
+              clearTimeout(fbTimer);
+              if (!this.playing || this.mode !== 'synth') return;
+              if (this.ctxFallback) this.offset = this.time();
+              this.ctxFallback = false;
+              this.ctxStart = this.ctx.currentTime;
+              this.startPerf = performance.now();
+              this.ctxReady = true;
+              this.tick();
+            }).catch(() => {
+              clearTimeout(fbTimer);
+              this.ctxFallback = true;
+              this.ctxReady = true;
+              this.startPerf = performance.now();
+            });
+          }
+        } else {
+          this.ctxReady = true;
+          this.tick();
+        }
+        clearInterval(this.timer);
+        this.timer = setInterval(() => this.tick(), 25);
       }
 
       pause() {
@@ -1678,6 +1732,7 @@
         if (!this.playing) return;
         this.offset = this.time();
         this.playing = false;
+        this.ctxReady = false;
         clearInterval(this.timer);
       }
 
@@ -1685,7 +1740,10 @@
         this.audioEl.pause();
         this.audioEl.currentTime = 0;
         this.playing = false;
+        this.ctxReady = false;
         this.offset = 0;
+        this.level = 0;
+        this.accent = 0;
         clearInterval(this.timer);
       }
 
@@ -1701,32 +1759,49 @@
         if (was) this.play();
       }
 
-      // Only called when Voice Dust stage is active!
-      sampleDustEnergy(sylPulse = 0) {
-        if (!this.playing) return { rms: 0, low: 0, mid: 0, high: 0 };
-        if (this.analyser && this.mode !== 'timer') {
-          this.analyser.getByteTimeDomainData(this.timeData);
-          this.analyser.getByteFrequencyData(this.freqData);
-          let sumSq = 0;
-          for (let i = 0; i < this.timeData.length; i++) {
-            const v = (this.timeData[i] - 128) / 128;
-            sumSq += v * v;
-          }
-          const rms = Math.min(1, Math.sqrt(sumSq / this.timeData.length) * 3.0 + sylPulse * 0.25);
-          const avg = (a, b) => {
-            let s = 0;
-            for (let i = a; i < b; i++) s += this.freqData[i];
-            return s / ((b - a) * 255);
-          };
-          return { rms, low: avg(1, 10), mid: avg(10, 32), high: avg(32, 72) };
+      // Only called when Voice Dust stage is active! (32ms attack / 140ms release + 115ms accent decay)
+      sampleDustEnergy(dt, sylPulse = 0, sylBurst = false) {
+        if (!this.playing) {
+          this.level *= Math.exp(-dt / 0.14);
+          this.accent *= Math.exp(-dt / 0.115);
+          if (this.level < 0.002) this.level = 0;
+          if (this.accent < 0.002) this.accent = 0;
+          return { level: this.level, accent: this.accent };
         }
-        const t = performance.now() * 0.003;
-        const env = Math.min(1, 0.22 + sylPulse * 0.62 + 0.12 * Math.sin(t * 2.1));
-        return { rms: env, low: env * 0.8, mid: env * 0.9, high: env * 0.5 };
+
+        let target = 0;
+        if (this.analyser && this.mode !== 'timer') {
+          let power = 0;
+          const n = this.floatData.length;
+          if (this.analyser.getFloatTimeDomainData) {
+            this.analyser.getFloatTimeDomainData(this.floatData);
+            for (let i = 0; i < n; i++) power += this.floatData[i] * this.floatData[i];
+          } else {
+            this.analyser.getByteTimeDomainData(this.byteData);
+            for (let i = 0; i < n; i++) {
+              const v = (this.byteData[i] - 128) / 128;
+              power += v * v;
+            }
+          }
+          const rms = Math.sqrt(power / n);
+          const audioTarget = Math.min(1, Math.sqrt(Math.max(0, rms - 0.004) * 7.5));
+          target = Math.max(audioTarget, sylPulse * 0.36);
+        } else {
+          const waveMod = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+          target = sylPulse > 0 ? Math.min(1, 0.36 + sylPulse * 0.56 + waveMod * 0.08) : 0.14;
+        }
+
+        const onset = Math.max(0, target - this.level);
+        const burst = sylBurst ? Math.max(0.45, onset * 2.8) : onset * 2.8;
+        this.accent = Math.max(Math.min(1, burst), this.accent * Math.exp(-dt / 0.115));
+        const tau = target > this.level ? 0.032 : 0.14;
+        this.level += (target - this.level) * (1 - Math.exp(-dt / tau));
+        return { level: this.level, accent: this.accent };
       }
 
       tick() {
         if (!this.playing || this.mode === 'audio') return;
+        if (this.mode === 'synth' && !this.ctxReady) return;
         const now = this.time();
         if (now >= this.duration) {
           this.pause();
@@ -1736,7 +1811,7 @@
         }
         if (this.mode !== 'synth' || !this.ctx) return;
 
-        const horizon = now + 0.16 * this.speed;
+        const horizon = now + 0.14 * this.speed;
         const beatDur = 60 / this.bpm;
         for (let b = Math.floor(now / beatDur); b <= Math.floor(horizon / beatDur); b++) {
           if (b < 0 || this.seenBeat.has(b)) continue;
@@ -1793,18 +1868,24 @@
     }
 
     /* =========================================================================
-       4. SILKY 60FPS / 120FPS VOICE DUST ENGINE (dt-BASED SMOOTHING)
+       4. VOICE DUST ENGINE (1:1 ADAPTED FROM linziyan0410-crypto/voice-dust)
        ========================================================================= */
     const PRESETS = {
-      white:       { base: [255, 255, 255], accent: [255, 255, 255], isLight: false },
-      aqua:        { base: [92, 214, 202],  accent: [167, 243, 208], isLight: false },
-      lilac:       { base: [231, 210, 248], accent: [250, 245, 255], isLight: false },
-      graphite:    { base: [34, 34, 34],    accent: [95, 98, 105],   isLight: true  },
-      'mist-sand': { base: [182, 193, 206], accent: [227, 214, 197], isLight: false },
-      custom:      { base: [56, 189, 248],  accent: [186, 230, 253], isLight: false }
+      white:       { ink: '#fafafa', base: null,      isLight: false },
+      aqua:        { ink: '#79eee1', base: null,      isLight: false },
+      lilac:       { ink: '#f2edff', base: null,      isLight: false },
+      graphite:    { ink: '#55585f', base: '#2c2e33', isLight: true  },
+      'mist-sand': { ink: '#b6c1ce', base: '#e3d6c5', isLight: false },
+      custom:      { ink: '#38bdf8', base: null,      isLight: false }
     };
 
-    const ASCII_RAMP = '.,:;+*esvozck238#@MW';
+    const DUST_GLYPHS = ' .,:;+il1xvszawkoe3Z8B#MW@';
+    const dustClamp = n => Math.max(0, Math.min(1, n));
+    const dustBell = x => Math.exp(-x * x);
+    function dustNoise(i) {
+      const n = Math.sin(i * 123.4567 + 18.72) * 43758.5453;
+      return n - Math.floor(n);
+    }
 
     function hexToRgb(hex) {
       const h = hex.replace('#', '');
@@ -1823,229 +1904,330 @@
         this.h = 0;
         this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-        this.smoothEnergy = 0;
-        this.sylRipple = 0;
-        this.colHeights = new Float32Array(96);
-        this.tempHeights = new Float32Array(96);
-        this.particles = [];
-        this.shimmerTick = 0;
-        this.shimmerAccum = 0;
-        this.spawnAccum = 0;
+        this.halo = document.createElement('canvas');
+        this.halo.width = this.halo.height = 64;
+        this.haloInk = '';
+
+        this.waveGrad = null;
+        this.gradKey = '';
+
+        this.inkCanvas = document.createElement('canvas');
+        this.inkCtx = this.inkCanvas.getContext('2d', { willReadFrequently: true });
+        this.inkCache = new Map();
+
+        this.waveTime = 0;
+        this.flightTime = 0;
         this.resize();
       }
 
       resize() {
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
         this.w = rect.width;
         this.h = rect.height;
         this.canvas.width = Math.round(rect.width * this.dpr);
         this.canvas.height = Math.round(rect.height * this.dpr);
         this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.gradKey = '';
       }
 
-      rgba(c1, c2, mix, alpha) {
-        const r = Math.round(c1[0] + (c2[0] - c1[0]) * mix);
-        const g = Math.round(c1[1] + (c2[1] - c1[1]) * mix);
-        const b = Math.round(c1[2] + (c2[2] - c1[2]) * mix);
-        return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+      resetFlight() {
+        this.flightTime = 0;
       }
 
-      spawnParticle(crestX, crestY, target) {
-        const sx = crestX + (Math.random() - 0.5) * 84;
-        const sy = crestY + (Math.random() - 0.5) * 14;
-        const midX = (sx + target.x) * 0.5;
-        const midY = (sy + target.y) * 0.5;
-        const curl = (Math.random() - 0.5) * 110;
-        this.particles.push({
-          sx, sy,
-          c1x: sx + (midX - sx) * 0.4 + curl * 0.5,
-          c1y: sy - 38 - Math.random() * 32,
-          c2x: target.x + curl * 0.35,
-          c2y: midY - 12 + (Math.random() - 0.5) * 28,
-          tx: target.x + (Math.random() - 0.5) * 12,
-          ty: target.y + (Math.random() - 0.5) * 9,
-          age: 0,
-          life: 0.72 + Math.random() * 0.48,
-          size: 1.3 + Math.random() * 1.9,
-          mix: Math.random(),
-          glyph: ASCII_RAMP[3 + Math.floor(Math.random() * (ASCII_RAMP.length - 5))]
-        });
-        if (this.particles.length > 150) this.particles.shift();
+      ensureHalo(ink) {
+        if (this.haloInk === ink) return;
+        this.haloInk = ink;
+        const c = this.halo.getContext('2d');
+        c.clearRect(0, 0, 64, 64);
+        c.globalCompositeOperation = 'source-over';
+        const glow = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+        glow.addColorStop(0, 'rgba(255,255,255,.82)');
+        glow.addColorStop(0.21, 'rgba(255,255,255,.36)');
+        glow.addColorStop(0.52, 'rgba(255,255,255,.09)');
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = glow;
+        c.fillRect(0, 0, 64, 64);
+        c.globalCompositeOperation = 'source-in';
+        c.fillStyle = ink;
+        c.fillRect(0, 0, 64, 64);
       }
 
-      render(dt, nowSec, variant, presetKey, sample, target, isPlaying, sylBurst) {
-        if (!this.w || !this.h) return;
-        const ctx = this.ctx;
-        const pal = PRESETS[presetKey] || PRESETS.white;
-        ctx.clearRect(0, 0, this.w, this.h);
-
-        // 1. Frame-rate-independent exponential smoothing (fast attack k=14, silky release k=5.5)
-        const targetEnergy = isPlaying ? sample.rms : 0;
-        const k = targetEnergy > this.smoothEnergy ? 14 : 5.5;
-        this.smoothEnergy += (targetEnergy - this.smoothEnergy) * (1 - Math.exp(-k * dt));
-
-        if (sylBurst) this.sylRipple = 1.0;
-        this.sylRipple *= Math.exp(-6.5 * dt);
-
-        // ~14Hz controlled ASCII shimmer cadence
-        this.shimmerAccum += dt;
-        if (this.shimmerAccum >= 1 / 14) {
-          this.shimmerTick++;
-          this.shimmerAccum = 0;
+      getWaveInk(ink, base, h) {
+        if (!base) return ink;
+        const key = `${ink}|${base}|${Math.round(h)}`;
+        if (this.gradKey !== key) {
+          this.gradKey = key;
+          const wash = this.ctx.createLinearGradient(0, h * 0.56, 0, h);
+          wash.addColorStop(0, ink);
+          wash.addColorStop(0.48, ink);
+          wash.addColorStop(0.86, base);
+          wash.addColorStop(1, base);
+          this.waveGrad = wash;
         }
+        return this.waveGrad;
+      }
 
-        // Uniform grid dimensions matching variant
-        const colStep = variant === 'ascii' ? 10 : (variant === 'dot' ? 7.5 : 8);
-        const rowStep = variant === 'ascii' ? 12 : (variant === 'dot' ? 7.5 : 8);
-        const padX = this.w < 520 ? 14 : 28;
-        const cols = Math.min(92, Math.max(24, Math.floor((this.w - padX * 2) / colStep)));
-        const actualColStep = (this.w - padX * 2) / cols;
-        const mountainMaxH = this.h * 0.50;
-        const rows = Math.max(8, Math.floor(mountainMaxH / rowStep));
-        const baseY = this.h - 14;
+      glint(c, x, y, r, alpha) {
+        const a = c.globalAlpha;
+        c.globalAlpha = dustClamp(a * alpha);
+        c.drawImage(this.halo, x - r, y - r, 2 * r, 2 * r);
+        c.globalAlpha = a;
+      }
 
-        // 2. Organic central mountain envelope + 2-3 drifting harmonics + syllable ripple
-        for (let c = 0; c < cols; c++) {
-          const u = (c / (cols - 1)) * 2 - 1; // -1..1
-          const centerHill = Math.exp(-u * u * 3.4);
-          const shoulderL = 0.28 * Math.exp(-Math.pow(u + 0.48, 2) * 9.5);
-          const shoulderR = 0.28 * Math.exp(-Math.pow(u - 0.48, 2) * 9.5);
-          const silhouette = Math.min(1, centerHill + shoulderL + shoulderR);
+      tile(c, x, y, size) {
+        c.beginPath();
+        if (c.roundRect) c.roundRect(x - size / 2, y - size / 2, size, size, size * 0.29);
+        else c.rect(x - size / 2, y - size / 2, size, size);
+        c.fill();
+      }
 
-          const drift =
-            0.5 +
-            0.25 * Math.sin(nowSec * 2.1 + u * 4.2) +
-            0.18 * Math.cos(nowSec * 1.4 - u * 6.5) +
-            0.12 * Math.sin(nowSec * 3.3 + u * 2.4);
-
-          const bandBoost = Math.abs(u) < 0.35 ? sample.low : (Math.abs(u) < 0.7 ? sample.mid : sample.high);
-          const ripple = this.sylRipple * 0.16 * Math.exp(-u * u * 5.0);
-
-          const rawTarget = isPlaying
-            ? Math.max(0.03, silhouette * (0.12 + this.smoothEnergy * 0.72 + bandBoost * 0.22 + drift * 0.14) + ripple)
-            : 0.025; // Calm 1-row idle baseline
-
-          this.tempHeights[c] = Math.min(1, rawTarget);
-        }
-
-        // Gaussian spatial smoothing across neighboring columns
-        let crestX = this.w * 0.5;
-        let crestY = baseY - 18;
-        let maxH = 0;
-        const smoothRate = 1 - Math.exp(-11 * dt);
-
-        for (let c = 0; c < cols; c++) {
-          const l2 = this.tempHeights[Math.max(0, c - 2)];
-          const l1 = this.tempHeights[Math.max(0, c - 1)];
-          const m  = this.tempHeights[c];
-          const r1 = this.tempHeights[Math.min(cols - 1, c + 1)];
-          const r2 = this.tempHeights[Math.min(cols - 1, c + 2)];
-          const spatial = l2 * 0.08 + l1 * 0.22 + m * 0.40 + r1 * 0.22 + r2 * 0.08;
-
-          this.colHeights[c] += (spatial - this.colHeights[c]) * smoothRate;
-          if (this.colHeights[c] > maxH) {
-            maxH = this.colHeights[c];
-            crestX = padX + (c + 0.5) * actualColStep;
-            crestY = baseY - maxH * mountainMaxH;
+      getSylDots(key, text, fontStr, letterSpacing, w, h) {
+        const cacheKey = `${key}|${Math.round(w)}x${Math.round(h)}|${fontStr}`;
+        if (this.inkCache.has(cacheKey)) return this.inkCache.get(cacheKey);
+        const sw = Math.max(1, Math.ceil(w));
+        const sh = Math.max(1, Math.ceil(h));
+        this.inkCanvas.width = sw;
+        this.inkCanvas.height = sh;
+        const ik = this.inkCtx;
+        ik.clearRect(0, 0, sw, sh);
+        ik.font = fontStr;
+        if ('letterSpacing' in ik) ik.letterSpacing = letterSpacing || 'normal';
+        ik.textBaseline = 'middle';
+        ik.fillStyle = '#ffffff';
+        ik.fillText(text, 0, sh * 0.52);
+        const px = ik.getImageData(0, 0, sw, sh).data;
+        const dots = [];
+        for (let x = 0; x < sw; x += 2) {
+          for (let y = 0; y < sh; y += 2) {
+            if (px[4 * (y * sw + x) + 3] > 90) dots.push([x, y]);
           }
         }
+        if (this.inkCache.size > 48) this.inkCache.clear();
+        this.inkCache.set(cacheKey, dots);
+        return dots;
+      }
 
-        // 3. Render Uniform Grid by Variant
-        if (variant === 'ascii') {
-          ctx.font = `600 11px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
+      renderEdgeDust(c, targetInfo, t, ink, useGlint, tiles) {
+        if (!targetInfo || !targetInfo.sylEl || targetInfo.prog <= 0 || targetInfo.prog >= 1) return;
+        const { sylKey, sylEl, sylLeft, sylTop, sylW, sylH, prog, lineStep } = targetInfo;
+        const st = getComputedStyle(sylEl);
+        const fontStr = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+        const dots = this.getSylDots(sylKey, sylEl.textContent || '', fontStr, st.letterSpacing, sylW, sylH);
+        if (!dots.length) return;
+
+        const step = lineStep || sylH || 28;
+        const edge = prog * sylW;
+        const tail = Math.max(14, step * 1.15);
+        c.fillStyle = ink;
+        for (let j = 0; j < dots.length; j++) {
+          const [dx, dy] = dots[j];
+          const a = (edge - dx) / tail;
+          if (a < -0.22 || a > 1 || dustNoise(j + 19) < 0.65) continue;
+          const dist = Math.max(0, 1 - Math.abs(a));
+          const wobble = (1 - Math.max(0, a)) * step * 0.22;
+          const px = sylLeft + dx + wobble * Math.cos(t * 8 + j);
+          const py = sylTop + dy + wobble * Math.sin(t * 9 + j * 2);
+          c.globalAlpha = dustClamp(dist * 1.65) * (0.37 + 0.63 * dustNoise(j + 91));
+          if (useGlint) this.glint(c, px, py, step * 0.22, 0.6);
+          const r = step * (0.022 + 0.024 * dustNoise(j));
+          if (tiles) this.tile(c, px, py, 2 * r);
+          else {
+            c.beginPath();
+            c.arc(px, py, r, 0, Math.PI * 2);
+            c.fill();
+          }
         }
+        c.globalAlpha = 1;
+      }
 
-        for (let c = 0; c < cols; c++) {
-          const hVal = this.colHeights[c];
-          const x = padX + (c + 0.5) * actualColStep;
-          const exactRows = hVal * rows;
+      render(dt, variant, presetKey, energy, targetInfo, isPlaying) {
+        if (!this.w || !this.h) return;
+        const w = this.w, h = this.h;
+        const c = this.ctx;
+        const pal = PRESETS[presetKey] || PRESETS.white;
+        const ink = pal.ink;
+        const useGlint = !pal.isLight;
 
-          for (let r = 0; r < rows; r++) {
-            // Smooth float cell energy 0..1 (prevents abrupt row popping!)
-            const cellEnergy = Math.max(0, Math.min(1, exactRows - r));
-            if (cellEnergy <= 0.03 && r > 0) break;
+        this.ensureHalo(ink);
+        c.clearRect(0, 0, w, h);
 
-            const isIdleBase = !isPlaying && r === 0;
-            const y = baseY - r * rowStep;
-            const vertFade = 1 - (r / rows) * 0.55;
-            const alpha = isIdleBase ? 0.24 : Math.min(0.96, cellEnergy * vertFade * (0.32 + hVal * 0.78));
-            if (alpha <= 0.02) continue;
+        const level = dustClamp(energy.level);
+        const beat = dustClamp(energy.accent);
+        const still = !isPlaying && level < 0.01;
+        if (isPlaying || level >= 0.01) {
+          this.waveTime += dt;
+        } else {
+          this.waveTime = 0;
+        }
+        if (isPlaying) this.flightTime += dt;
 
-            const colorMix = Math.min(1, (r / Math.max(1, exactRows)) * 0.85 + 0.15 * Math.sin(c * 0.22 + nowSec));
-            const fill = this.rgba(pal.base, pal.accent, colorMix, alpha);
+        const t = level < 0.01 ? 0 : this.waveTime;
+        const ascii = variant === 'ascii', tiles = variant === 'tile';
+        const pitch = tiles ? Math.max(5.6, w / 72) : Math.max(ascii ? 5 : 4.2, w / (ascii ? 94 : 88));
+        const dy = ascii ? pitch * 1.72 : pitch;
+        const cols = Math.max(1, Math.floor(w * 0.415 / pitch));
+        const pull = (still || !isPlaying) ? 0 : dustClamp((targetInfo?.pull ?? 1) * Math.max(0.45, dustClamp(level * 3)));
+        const drift = 0.043 * Math.sin(4.1 * t) + 0.027 * Math.sin(7.4 * t + 0.6);
+        const center = w * (0.5 + drift);
 
-            if (variant === 'ascii') {
-              const hash = Math.abs(Math.sin(c * 12.9898 + r * 78.233 + this.shimmerTick * 0.61));
-              const idx = Math.min(ASCII_RAMP.length - 1, Math.max(0, Math.floor(cellEnergy * vertFade * (ASCII_RAMP.length - 3) + hash * 2.5)));
-              ctx.fillStyle = fill;
-              ctx.fillText(ASCII_RAMP[idx], x, y);
-            } else if (variant === 'dot') {
-              const rad = isIdleBase ? 1.45 : (1.1 + cellEnergy * vertFade * 2.15);
-              ctx.fillStyle = fill;
-              ctx.beginPath();
-              ctx.arc(x, y, rad, 0, Math.PI * 2);
-              ctx.fill();
-              if (!isIdleBase && cellEnergy > 0.78 && !pal.isLight) {
-                ctx.fillStyle = this.rgba(pal.accent, pal.base, 0.2, alpha * 0.2);
-                ctx.beginPath();
-                ctx.arc(x, y, rad * 2.0, 0, Math.PI * 2);
-                ctx.fill();
-              }
+        const safeTop = targetInfo?.textBottom ? targetInfo.textBottom + 10 : h * 0.34;
+        const headroom = Math.max(46, h - safeTop);
+        const amplitude = Math.min(h * 0.48, headroom * 0.88);
+        const baseBottom = h - 4;
+
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = this.getWaveInk(ink, pal.base, h);
+        c.font = `500 ${(pitch * 1.62).toFixed(2)}px "JetBrains Mono", monospace`;
+
+        const tick = Math.floor(t * 11);
+        const profile = u => {
+          const width = 0.244 + 0.065 * Math.sin(5.8 * t) + 0.048 * (1 - level);
+          const main = 0.74 * dustBell(u / width);
+          const side = 0.18 * dustBell((u - 0.27) / 0.29) + 0.16 * dustBell((u + 0.31) / 0.29);
+          return (main + side) * (0.99 + 0.044 * Math.sin(21 * u - 7 * t) + 0.045 * Math.sin(28 * u + 5 * t));
+        };
+
+        const tops = tiles ? [] : null;
+        for (let i = -cols; i <= cols; i++) {
+          const x = i / cols;
+          const px = w / 2 + i * pitch;
+          const u = (px - center) / (0.415 * w);
+          const fade = dustClamp((1 - Math.abs(x)) * 5);
+          const height = (0.98 + profile(u) * level * amplitude / dy) * fade;
+
+          if (tiles) {
+            const stack = height + (dustNoise(i * 37) - 0.5) * level * 1.55 * fade;
+            const rows = Math.round(stack);
+            const top = baseBottom - pitch * (rows - 0.32);
+            if (rows && Math.abs(px - center) < pitch * 4.6) tops.push([px, top]);
+            for (let j = 0; j < rows; j++) {
+              const cap = j === rows - 1;
+              const y = baseBottom - pitch * (j + 0.68);
+              const flash = dustBell((rows - j - 1 - (t * 10) % 8) / 1.25);
+              const seed = dustNoise(i * 79 + j * 11);
+              const shimmer = 0.5 + 0.5 * Math.sin(t * 10 + seed * 19 + j * 0.8);
+              const light = dustClamp(0.38 * seed + 0.40 * shimmer + 0.22 * flash + 0.11 * beat);
+              const hot = cap ? 0.85 + 0.15 * shimmer : dustClamp((light - 0.49) * 3.9);
+              const size = pitch * (0.47 + 0.16 * light + 0.16 * hot);
+              c.globalAlpha = dustClamp((0.3 + 0.7 * hot + 0.22 * light) * (0.12 + 0.88 * dustClamp(level * 3)) * fade);
+              if (!still && useGlint) this.glint(c, px, y, pitch * (1.09 + 0.59 * hot), 0.26 + 0.46 * hot);
+              this.tile(c, px, y, size);
+            }
+            continue;
+          }
+
+          for (let j = 0; j < height + 0.3; j++) {
+            const id = i * 137 + j * 17;
+            const pulse = 0.5 + 0.5 * Math.sin(t * 10 + dustNoise(id) * 20);
+            const band = 0.5 + 0.5 * Math.sin(j * 1.33 + Math.abs(u) * 7 - t * 17);
+            const light = 0.36 * pulse + 0.44 * dustNoise(id + 119) + 0.2 * band;
+            const sparkle = dustClamp((light + 0.075 * beat + 0.065 * band - 0.56) * 7);
+            const strength = dustClamp(height - j - 0.12) * dustClamp(1.27 - Math.abs(x)) * (0.14 + 0.86 * Math.sqrt(level));
+            if (strength < 0.01) continue;
+            const py = baseBottom - dy * (j + 0.74) - dy * 0.1 * band * beat;
+
+            if (ascii) {
+              const coverage = dustClamp((height - j - 0.12) * 7) * dustClamp((1 - Math.abs(x)) * 12);
+              c.globalAlpha = coverage * (0.16 + 0.84 * dustClamp(level * 6)) * (0.94 + 0.06 * light);
+              if (!still && useGlint) this.glint(c, px, py, pitch * (1.24 + 0.5 * sparkle), 0.24 + 0.43 * sparkle + 0.13 * beat);
+              const density = dustClamp(0.06 + strength * 0.53 + light * 0.2 + 0.30 * dustNoise(id + Math.floor((tick + dustNoise(id) * 5) / 3)));
+              const glyph = DUST_GLYPHS[Math.floor(density * (DUST_GLYPHS.length - 1))];
+              c.fillText(glyph, px, py);
+              if (c.globalAlpha > 0.8) c.fillText(glyph, px, py);
             } else {
-              // Tile variant
-              const scale = isIdleBase ? 0.75 : (0.55 + cellEnergy * 0.45);
-              const s = 5.4 * scale;
-              ctx.fillStyle = fill;
-              ctx.beginPath();
-              if (ctx.roundRect) ctx.roundRect(x - s / 2, y - s / 2, s, s, 1.5);
-              else ctx.rect(x - s / 2, y - s / 2, s, s);
-              ctx.fill();
+              c.globalAlpha = dustClamp(strength * (0.34 + light * light * 1.7 + 0.75 * sparkle)) * dustClamp(1.72 - 1.13 * Math.abs(x));
+              if (!still && useGlint && sparkle > 0.08) this.glint(c, px, py, pitch * (1.14 + 0.57 * sparkle), sparkle * (0.76 + 0.22 * beat));
+              const radius = pitch * (0.085 + strength * (0.062 * light + 0.26 * sparkle + 0.035 * beat));
+              c.beginPath();
+              c.arc(px, py, radius, 0, 2 * Math.PI);
+              c.fill();
             }
           }
         }
 
-        // 4. Curved Upward Syllable-Converging Dust Stream (Cubic Bézier + easeOutCubic)
-        if (isPlaying && target) {
-          const rate = 26 + this.smoothEnergy * 48 + (sylBurst ? 180 : 0);
-          this.spawnAccum += dt * rate;
-          while (this.spawnAccum >= 1) {
-            this.spawnParticle(crestX, crestY, target);
-            this.spawnAccum -= 1;
-          }
+        // Edge dust directly on active syllable letter strokes
+        this.renderEdgeDust(c, targetInfo, t, ink, useGlint, tiles);
+
+        // Upward packetized flight (rotating tiles for Tile, comet trails for Glyph & Dot)
+        if (pull > 0 && targetInfo) {
+          c.fillStyle = ink;
+          const crest = baseBottom - level * amplitude * profile(0);
+          this.lift(c, pull, center, crest, pitch, tops, targetInfo, useGlint);
         }
+        c.globalAlpha = 1;
+      }
 
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-          const p = this.particles[i];
-          p.age += dt;
-          if (p.age >= p.life) {
-            this.particles.splice(i, 1);
-            continue;
-          }
-          const rawT = p.age / p.life;
-          const t = 1 - Math.pow(1 - rawT, 3); // easeOutCubic
-          const inv = 1 - t;
+      lift(c, pull, center, crest, pitch, tops, targetInfo, useGlint) {
+        const w = this.w;
+        const step = targetInfo.lineStep || 28;
+        const since = this.flightTime;
+        const period = 0.235, duration = 0.40;
+        const index = Math.floor(since / period);
 
-          const px = inv * inv * inv * p.sx + 3 * inv * inv * t * p.c1x + 3 * inv * t * t * p.c2x + t * t * t * p.tx;
-          const py = inv * inv * inv * p.sy + 3 * inv * inv * t * p.c1y + 3 * inv * t * t * p.c2y + t * t * t * p.ty;
+        for (let k = index - 2; k <= index; k++) {
+          if (k < 0) continue;
+          const delay = k * period + 0.046 * dustNoise(k * 29);
+          const count = tops
+            ? Math.min(tops.length, 4 + k % 3)
+            : Math.round((18 + 22 * dustNoise(k + 7)) * Math.min(1, w / 470));
 
-          // Fade in, shimmer on arrival (> 0.82), dissolve seamlessly
-          let alpha = Math.sin(rawT * Math.PI) * 0.9;
-          if (rawT > 0.82) alpha *= (1 - (rawT - 0.82) / 0.18);
+          for (let i = 0; i < count; i++) {
+            const id = k * 221 + i;
+            const life = duration * (0.76 + 0.43 * dustNoise(id + 21));
+            const age = (since - delay - 0.118 * dustNoise(id + 38)) / life;
+            if (age < 0 || age >= 1) continue;
 
-          ctx.fillStyle = this.rgba(pal.base, pal.accent, p.mix, Math.max(0, alpha));
-          if (variant === 'ascii') {
-            ctx.font = `500 10px "JetBrains Mono", monospace`;
-            ctx.fillText(p.glyph, px, py);
-          } else if (variant === 'dot') {
-            ctx.beginPath();
-            ctx.arc(px, py, p.size * (0.65 + t * 0.4), 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            const s = p.size * 1.45;
-            ctx.fillRect(px - s / 2, py - s / 2, s, s);
+            const leadX = (targetInfo.leadRateX || 0) * life * (1 - age);
+            const x1 = Math.max(16, Math.min(w - 20, targetInfo.x + leadX + (dustNoise(id + 71) - 0.5) * step * 0.68));
+            const y1 = targetInfo.y + (dustNoise(id + 83) - 0.5) * step * 0.28;
+
+            const source = tops && tops.length ? tops[Math.floor((i + 0.5) * tops.length / count)] : null;
+            const x0 = source ? source[0] : center + w * (0.09 * (dustNoise(k + 15) - 0.5) + 0.15 * (dustNoise(id + 12) - 0.5));
+            const y0 = source ? source[1] : Math.max(y1 + step * 0.64, crest + pitch * (dustNoise(id + 32) * 2 - 0.45));
+            const liftAmt = step * (0.68 + 0.72 * dustNoise(id + 18));
+            const spread = step * (dustNoise(id + 44) - 0.5);
+
+            const point = u => {
+              const v = 1 - u;
+              const x = x0 + (x1 - x0) * u * (0.54 + 0.46 * u) + spread * 3 * u * v;
+              const y = y0 * v * v * v + 3 * v * v * u * (y0 - liftAmt) + 3 * v * u * u * (y1 - liftAmt * 0.35) + y1 * u * u * u;
+              return [x, y + spread * 0.33];
+            };
+
+            const [x, y] = point(age);
+            const light = dustNoise(id + 127);
+            c.globalAlpha = dustClamp(age * 6) * dustClamp((1 - age) * 9) * pull * (0.55 + 0.45 * light);
+
+            if (source) {
+              const turn = age * age * (3 - 2 * age);
+              const size = pitch * (0.77 - 0.57 * turn);
+              c.save();
+              c.translate(x, y);
+              c.rotate((i % 2 ? 1 : -1) * turn * Math.PI / 2);
+              if (useGlint) this.glint(c, 0, 0, size * 2.2, 0.64);
+              this.tile(c, 0, 0, size);
+              c.restore();
+              continue;
+            }
+
+            const r = pitch * (0.112 + 0.092 * light);
+            const [tx, ty] = point(Math.max(0, age - 0.039));
+            const trail = c.createLinearGradient(tx, ty, x, y);
+            trail.addColorStop(0, 'transparent');
+            trail.addColorStop(1, targetInfo.ink || '#fafafa');
+            c.strokeStyle = trail;
+            c.lineWidth = r * 0.84;
+            c.beginPath();
+            c.moveTo(tx, ty);
+            c.lineTo(x, y);
+            c.stroke();
+            if (useGlint) this.glint(c, x, y, r * 4.8, 0.66);
+            c.beginPath();
+            c.arc(x, y, r, 0, Math.PI * 2);
+            c.fill();
           }
         }
       }
@@ -2217,6 +2399,7 @@
       state.activeLineIdx = -1;
       state.activeSylKey = '';
       state.userScrolling = false;
+      dustEngine.resetFlight();
       document.getElementById('btnResync').classList.remove('show');
 
       const t = curTrack();
@@ -2269,6 +2452,10 @@
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - state.lastFrameTime) / 1000));
       state.lastFrameTime = nowMs;
 
+      if (audioEngine.playing && audioEngine.mode !== 'audio') {
+        audioEngine.tick();
+      }
+
       const now = audioEngine.time();
       const dur = audioEngine.getDuration();
       const pct = Math.max(0, Math.min(1, now / dur)) * 100;
@@ -2306,13 +2493,31 @@
 
       // STAGE 1: VOICE DUST (AnalyserNode + 60fps Canvas ONLY active here)
       if (state.stage === 'dust') {
-        let targetCoord = null;
+        const cardEl = document.getElementById('dustCard');
+        const cardRect = cardEl.getBoundingClientRect();
+        const textStageEl = cardEl.querySelector('.dust-text-stage');
+        const textStageRect = textStageEl ? textStageEl.getBoundingClientRect() : null;
+        const textBottom = (textStageRect && cardRect.width > 0) ? (textStageRect.bottom - cardRect.top) : cardRect.height * 0.34;
+        const activeLineEl = document.getElementById('dustActiveLine');
+        activeLineEl.classList.toggle('is-waiting', !audioEngine.playing && activeIdx === -1);
+        const lineStep = parseFloat(getComputedStyle(activeLineEl).lineHeight) || 28;
+        const pal = PRESETS[state.preset] || PRESETS.white;
+
+        let targetInfo = {
+          x: cardRect.width * 0.25,
+          y: textBottom * 0.45,
+          leadRateX: 0,
+          lineStep,
+          textBottom,
+          pull: 0,
+          ink: pal.ink
+        };
         let sylPulse = 0;
         let sylBurst = false;
 
         if (activeIdx !== -1 && state.dustCache.length) {
-          const cardRect = document.getElementById('dustCard').getBoundingClientRect();
-          let activeEl = null, activeProg = 0;
+          let activeEl = null, activeProg = 0, activeDur = 0.25, activeKey = '';
+          let nextUpcomingEl = null, nextUpcomingDelta = Infinity;
 
           state.dustCache.forEach((w, wIdx) => {
             w.syls.forEach((s, sIdx) => {
@@ -2320,18 +2525,25 @@
                 s.el.classList.add('is-done');
                 s.el.classList.remove('is-active');
                 s.el.style.setProperty('--p', '100%');
+                s.el.style.setProperty('--m0', '100%');
+                s.el.style.setProperty('--m1', '100%');
               } else if (t >= s.start) {
-                const p = Math.min(1, Math.max(0, (t - s.start) / Math.max(0.02, s.end - s.start)));
+                const durS = Math.max(0.02, s.end - s.start);
+                const p = Math.min(1, Math.max(0, (t - s.start) / durS));
+                const m0 = Math.max(0, p * 118 - 18);
+                const m1 = Math.min(100, p * 118);
                 s.el.classList.add('is-active');
                 s.el.classList.remove('is-done');
                 s.el.style.setProperty('--p', (p * 100).toFixed(1) + '%');
-                s.el.style.setProperty('--syl-alpha', (0.08 + p * 0.92).toFixed(3));
-                s.el.style.setProperty('--syl-blur', ((1 - p) * 1.5).toFixed(2) + 'px');
+                s.el.style.setProperty('--m0', m0.toFixed(1) + '%');
+                s.el.style.setProperty('--m1', m1.toFixed(1) + '%');
                 activeEl = s.el;
                 activeProg = p;
-                sylPulse = Math.max(sylPulse, 1 - p * 0.5);
+                activeDur = Math.max(0.08, durS / audioEngine.speed);
+                sylPulse = Math.max(sylPulse, 1 - p * 0.45);
 
-                const key = `${activeIdx}-${wIdx}-${sIdx}`;
+                const key = `${track.id}-${activeIdx}-${wIdx}-${sIdx}`;
+                activeKey = key;
                 if (key !== state.activeSylKey) {
                   state.activeSylKey = key;
                   sylBurst = true;
@@ -2339,21 +2551,68 @@
               } else {
                 s.el.classList.remove('is-done', 'is-active');
                 s.el.style.setProperty('--p', '0%');
+                s.el.style.setProperty('--m0', '0%');
+                s.el.style.setProperty('--m1', '0%');
+                const delta = s.start - t;
+                if (delta > 0 && delta < nextUpcomingDelta) {
+                  nextUpcomingDelta = delta;
+                  nextUpcomingEl = s.el;
+                }
               }
             });
           });
 
           if (activeEl && cardRect.width > 0) {
             const r = activeEl.getBoundingClientRect();
-            targetCoord = {
-              x: (r.left - cardRect.left) + r.width * (0.15 + activeProg * 0.85),
-              y: (r.top - cardRect.top) + r.height * 0.52
+            targetInfo = {
+              x: (r.left - cardRect.left) + r.width * activeProg,
+              y: (r.top - cardRect.top) + r.height * 0.52,
+              leadRateX: r.width / activeDur,
+              lineStep,
+              textBottom,
+              pull: 1,
+              ink: pal.ink,
+              sylKey: activeKey,
+              sylEl: activeEl,
+              sylLeft: r.left - cardRect.left,
+              sylTop: r.top - cardRect.top,
+              sylW: r.width,
+              sylH: r.height,
+              prog: activeProg
             };
+          } else if (nextUpcomingEl && nextUpcomingDelta <= 0.42 && cardRect.width > 0) {
+            const r = nextUpcomingEl.getBoundingClientRect();
+            targetInfo = {
+              x: r.left - cardRect.left,
+              y: (r.top - cardRect.top) + r.height * 0.52,
+              leadRateX: r.width / 0.35,
+              lineStep,
+              textBottom,
+              pull: 0.78,
+              ink: pal.ink
+            };
+          }
+        } else if (audioEngine.playing && state.dustCache.length && lines.length && t < lines[0].startTime) {
+          // Pre-roll particles ~0.45s before the very first syllable starts
+          const leadIn = lines[0].startTime - t;
+          const firstSyl = state.dustCache[0]?.syls?.[0]?.el;
+          if (firstSyl && leadIn <= 0.48 && cardRect.width > 0) {
+            const r = firstSyl.getBoundingClientRect();
+            targetInfo = {
+              x: r.left - cardRect.left,
+              y: (r.top - cardRect.top) + r.height * 0.52,
+              leadRateX: r.width / 0.35,
+              lineStep,
+              textBottom,
+              pull: 0.8,
+              ink: pal.ink
+            };
+            sylPulse = Math.max(0.25, 1 - leadIn / 0.48);
           }
         }
 
-        const sample = audioEngine.sampleDustEnergy(sylPulse);
-        dustEngine.render(dt, nowMs * 0.001, state.variant, state.preset, sample, targetCoord, audioEngine.playing, sylBurst);
+        const energy = audioEngine.sampleDustEnergy(dt, sylPulse, sylBurst);
+        dustEngine.render(dt, state.variant, state.preset, energy, targetInfo, audioEngine.playing);
       }
 
       // STAGE 2: FLOW (Pure OLED A2 Karaoke — ZERO AnalyserNode, ZERO Canvas)
@@ -2439,9 +2698,8 @@
     });
     document.getElementById('customColorInput').addEventListener('input', e => {
       const hex = e.target.value;
-      const rgb = hexToRgb(hex);
       state.customHex = hex;
-      PRESETS.custom = { base: rgb, accent: rgb, isLight: false };
+      PRESETS.custom = { ink: hex, base: null, isLight: false };
       document.getElementById('customSwatchDot').style.background = hex;
       setPreset('custom');
     });
