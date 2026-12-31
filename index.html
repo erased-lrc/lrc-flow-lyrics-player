@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-preset="white" data-stage="dust" data-variant="ascii" data-anim="silky">
+<html lang="en" data-preset="white" data-card-theme="dark" data-stage="dust" data-variant="ascii" data-anim="silky">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -72,20 +72,12 @@
       --dot-indicator: #e7d2f8;
     }
 
-    /* Preset: Graphite (Light Card Surface, Dark Ink/Particles; Flow stays pure #000000 OLED) */
+    /* Preset: Graphite (Dark slate/silver in Dark card; deep graphite ink in Light card) */
     [data-preset="graphite"] {
-      --card-bg: #eaeaea;
-      --card-border: rgba(0, 0, 0, 0.08);
-      --card-text: #1f1f1f;
-      --card-text-muted: rgba(31, 31, 31, 0.26);
-      --card-text-sub: rgba(31, 31, 31, 0.46);
-      --card-btn-bg: #d6d6d6;
-      --card-btn-fg: #1a1a1a;
-      --card-btn-hover: #c7c7c7;
       --accent: #d4d4d8;
-      --base-color: #222222;
-      --accent-glow: rgba(212, 212, 216, 0.32);
-      --dot-indicator: #222222;
+      --base-color: #50545e;
+      --accent-glow: rgba(212, 212, 216, 0.34);
+      --dot-indicator: #9ca1ab;
     }
 
     /* Preset: Mist & Sand (True Duotone) */
@@ -94,6 +86,30 @@
       --base-color: #b6c1ce;
       --accent-glow: rgba(227, 214, 197, 0.42);
       --dot-indicator: #e3d6c5;
+    }
+
+    /* Card Surface Theme: Light Mode (Sun toggle — affects Voice Dust card only; Flow stays pure #000000 OLED) */
+    [data-card-theme="light"] {
+      --card-bg: #e5e6e9;
+      --card-border: rgba(0, 0, 0, 0.08);
+      --card-text: #35373c;
+      --card-text-muted: rgba(53, 55, 60, 0.28);
+      --card-text-sub: rgba(53, 55, 60, 0.56);
+      --card-btn-bg: #ccced3;
+      --card-btn-fg: #35373c;
+      --card-btn-hover: #bfc2c8;
+    }
+    [data-card-theme="light"][data-preset="graphite"] {
+      --dot-indicator: #35373c;
+    }
+    [data-card-theme="light"] .dust-card {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 24px 70px rgba(0, 0, 0, 0.62);
+    }
+    [data-card-theme="light"] .hud-dot {
+      box-shadow: 0 0 0 1px rgba(52, 55, 70, 0.16), 0 1px 3px rgba(52, 55, 70, 0.35);
+    }
+    [data-card-theme="light"]:not([data-preset="graphite"]) #dustCanvas {
+      filter: drop-shadow(0 1px 1px rgba(59, 64, 80, 0.44)) drop-shadow(0 0 3px rgba(59, 64, 80, 0.30));
     }
 
     /* =========================================================================
@@ -172,7 +188,7 @@
 
     body.zen-mode #topBar,
     body.zen-mode #dustTransportWrap,
-    body.zen-mode #dustSwatches,
+    body.zen-mode .dust-appearance-row,
     body.zen-mode #dustSubHeader {
       display: none !important;
     }
@@ -534,15 +550,56 @@
     #btnCardPlay:hover { background-color: var(--card-btn-hover); transform: scale(1.04); }
     #btnCardPlay:active { transform: scale(0.92); }
 
-    /* Color Swatches Row directly below Card */
-    #dustSwatches {
+    /* Appearance Controls Row directly below Card (Swatches + Light/Dark Pill) */
+    .dust-appearance-row {
       width: 100%;
       max-width: 780px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 16px;
+      padding: 2px 6px;
+    }
+    #dustSwatches {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
-      padding: 4px 10px;
+      padding: 2px 4px;
+    }
+    .appearance-divider {
+      width: 1px;
+      height: 22px;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+    .theme-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 99px;
+      background: #1b1c1e;
+      border: 1px solid #303134;
+      flex-shrink: 0;
+    }
+    .theme-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #9a9b9f;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s var(--spring);
+    }
+    .theme-btn:hover { color: #ffffff; }
+    .theme-btn:active { transform: scale(0.92); }
+    .theme-btn.active {
+      background: #3b3c3f;
+      color: #ffffff;
     }
     .swatch-item {
       display: flex;
@@ -1052,7 +1109,18 @@
       .dust-hud-time { top: 23px; right: 18px; font-size: 12px; }
       #btnCardPlay { right: 18px; bottom: 18px; width: 46px; height: 46px; }
 
+      #dustStage {
+        gap: 12px;
+        padding: 6px 14px max(16px, env(safe-area-inset-bottom));
+      }
+      .dust-appearance-row {
+        flex-direction: column;
+        gap: 10px;
+        padding: 0;
+      }
+      .appearance-divider { display: none; }
       #dustSwatches {
+        width: 100%;
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 4px;
@@ -1230,32 +1298,43 @@
         </button>
       </div>
 
-      <!-- Exact 5 + 1 Color Swatches Row directly below Card -->
-      <div id="dustSwatches" role="radiogroup" aria-label="Color Theme">
-        <button class="swatch-item active" data-preset="white">
-          <span class="swatch-ring"><span class="swatch-dot" style="background:#ffffff;"></span></span>
-          <span class="swatch-label">White</span>
-        </button>
-        <button class="swatch-item" data-preset="aqua">
-          <span class="swatch-ring"><span class="swatch-dot" style="background:#72e8dc;"></span></span>
-          <span class="swatch-label">Aqua</span>
-        </button>
-        <button class="swatch-item" data-preset="lilac">
-          <span class="swatch-ring"><span class="swatch-dot" style="background:#e7d2f8;"></span></span>
-          <span class="swatch-label">Lilac</span>
-        </button>
-        <button class="swatch-item" data-preset="graphite">
-          <span class="swatch-ring"><span class="swatch-dot" style="background:#6a6a6a;"></span></span>
-          <span class="swatch-label">Graphite</span>
-        </button>
-        <button class="swatch-item" data-preset="mist-sand">
-          <span class="swatch-ring"><span class="swatch-dot mist-sand"></span></span>
-          <span class="swatch-label">Mist &amp; Sand</span>
-        </button>
-        <div class="swatch-item" data-preset="custom" id="customSwatchItem" title="Pick Custom Accent">
-          <span class="swatch-ring"><span id="customSwatchDot" class="swatch-dot custom-grad"></span></span>
-          <span class="swatch-label">Custom</span>
-          <input id="customColorInput" type="color" value="#38bdf8" aria-label="Custom Accent Color" />
+      <!-- Exact 5 + 1 Color Swatches & Light/Dark Card Theme Toggle Row directly below Card -->
+      <div class="dust-appearance-row">
+        <div id="dustSwatches" role="radiogroup" aria-label="Color Theme">
+          <button class="swatch-item active" data-preset="white">
+            <span class="swatch-ring"><span class="swatch-dot" style="background:#ffffff;"></span></span>
+            <span class="swatch-label">White</span>
+          </button>
+          <button class="swatch-item" data-preset="aqua">
+            <span class="swatch-ring"><span class="swatch-dot" style="background:#72e8dc;"></span></span>
+            <span class="swatch-label">Aqua</span>
+          </button>
+          <button class="swatch-item" data-preset="lilac">
+            <span class="swatch-ring"><span class="swatch-dot" style="background:#e7d2f8;"></span></span>
+            <span class="swatch-label">Lilac</span>
+          </button>
+          <button class="swatch-item" data-preset="graphite">
+            <span class="swatch-ring"><span class="swatch-dot" style="background:#6a6a6a;"></span></span>
+            <span class="swatch-label">Graphite</span>
+          </button>
+          <button class="swatch-item" data-preset="mist-sand">
+            <span class="swatch-ring"><span class="swatch-dot mist-sand"></span></span>
+            <span class="swatch-label">Mist &amp; Sand</span>
+          </button>
+          <div class="swatch-item" data-preset="custom" id="customSwatchItem" title="Pick Custom Accent">
+            <span class="swatch-ring"><span id="customSwatchDot" class="swatch-dot custom-grad"></span></span>
+            <span class="swatch-label">Custom</span>
+            <input id="customColorInput" type="color" value="#38bdf8" aria-label="Custom Accent Color" />
+          </div>
+        </div>
+        <span class="appearance-divider" aria-hidden="true"></span>
+        <div class="theme-pill" id="cardThemeToggle" role="group" aria-label="Card Surface Theme">
+          <button type="button" class="theme-btn" data-card-theme="light" aria-label="Light Card Theme" aria-pressed="false" title="Light Card (T)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </button>
+          <button type="button" class="theme-btn active" data-card-theme="dark" aria-label="Dark Card Theme" aria-pressed="true" title="Dark Card (T)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
         </div>
       </div>
 
@@ -1879,6 +1958,13 @@
       custom:      { ink: '#38bdf8', base: null,      isLight: false }
     };
 
+    function getEffectivePreset(presetKey, cardTheme = (typeof state !== 'undefined' ? state.cardTheme : 'dark')) {
+      if (presetKey === 'graphite' && cardTheme !== 'light') {
+        return { ink: '#9ca1ab', base: '#50545e', isLight: false };
+      }
+      return PRESETS[presetKey] || PRESETS.white;
+    }
+
     const DUST_GLYPHS = ' .,:;+il1xvszawkoe3Z8B#MW@';
     const dustClamp = n => Math.max(0, Math.min(1, n));
     const dustBell = x => Math.exp(-x * x);
@@ -1894,6 +1980,11 @@
         parseInt(h.substring(2, 4), 16) || 255,
         parseInt(h.substring(4, 6), 16) || 255
       ];
+    }
+
+    function hexLuminance(hex) {
+      const [r, g, b] = hexToRgb(hex).map(v => v / 255);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
     class VoiceDustEngine {
@@ -2046,9 +2137,9 @@
         if (!this.w || !this.h) return;
         const w = this.w, h = this.h;
         const c = this.ctx;
-        const pal = PRESETS[presetKey] || PRESETS.white;
+        const pal = getEffectivePreset(presetKey);
         const ink = pal.ink;
-        const useGlint = !pal.isLight;
+        const useGlint = !(pal.isLight || (typeof state !== 'undefined' && state.cardTheme === 'light' && hexLuminance(ink) < 0.32));
 
         this.ensureHalo(ink);
         c.clearRect(0, 0, w, h);
@@ -2252,6 +2343,7 @@
       stage: 'dust',        // 'dust' | 'flow'
       variant: 'ascii',     // 'ascii' | 'dot' | 'tile'
       preset: 'white',
+      cardTheme: 'dark',    // 'dark' | 'light'
       customHex: '#38bdf8',
       dustTextMode: 'reveal', // 'reveal' | 'guide'
       speedIdx: 2,
@@ -2501,7 +2593,7 @@
         const activeLineEl = document.getElementById('dustActiveLine');
         activeLineEl.classList.toggle('is-waiting', !audioEngine.playing && activeIdx === -1);
         const lineStep = parseFloat(getComputedStyle(activeLineEl).lineHeight) || 28;
-        const pal = PRESETS[state.preset] || PRESETS.white;
+        const pal = getEffectivePreset(state.preset);
 
         let targetInfo = {
           x: cardRect.width * 0.25,
@@ -2702,6 +2794,24 @@
       PRESETS.custom = { ink: hex, base: null, isLight: false };
       document.getElementById('customSwatchDot').style.background = hex;
       setPreset('custom');
+    });
+
+    // Light / Dark Card Theme Toggle (Sun / Moon)
+    function setCardTheme(theme, persist = true) {
+      const normalized = theme === 'light' ? 'light' : 'dark';
+      state.cardTheme = normalized;
+      document.documentElement.setAttribute('data-card-theme', normalized);
+      document.querySelectorAll('#cardThemeToggle .theme-btn').forEach(btn => {
+        const active = btn.dataset.cardTheme === normalized;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (persist) {
+        try { localStorage.setItem('lrcflow.cardTheme', normalized); } catch (_) {}
+      }
+    }
+    document.querySelectorAll('#cardThemeToggle .theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCardTheme(btn.dataset.cardTheme));
     });
 
     // Play / Prev / Next
@@ -2940,6 +3050,7 @@
       else if (e.key === '2') setVariant('dot');
       else if (e.key === '3') setVariant('tile');
       else if (e.key.toLowerCase() === 'm') setStage(state.stage === 'dust' ? 'flow' : 'dust');
+      else if (e.key.toLowerCase() === 't') setCardTheme(state.cardTheme === 'dark' ? 'light' : 'dark');
       else if (e.key.toLowerCase() === 'f') setZen(!document.body.classList.contains('zen-mode'));
       else if (e.code === 'Escape') { setZen(false); closeAllModals(); }
     });
@@ -2953,6 +3064,10 @@
        9. BOOTSTRAP
        ========================================================================= */
     window.onload = function () {
+      try {
+        const savedTheme = localStorage.getItem('lrcflow.cardTheme');
+        if (savedTheme === 'light' || savedTheme === 'dark') setCardTheme(savedTheme, false);
+      } catch (_) {}
       loadTrack(0, false);
       dustEngine.resize();
       state.lastFrameTime = performance.now();
